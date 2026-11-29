@@ -56,6 +56,7 @@ export function BlinkRedemptionClient({ token }: { token: string }) {
   const [broadcastSignature, setBroadcastSignature] = useState<string | null>(null);
   const readyRequestedRef = useRef<string | null>(null);
   const verificationRef = useRef<string | null>(null);
+  const lastTransactionRef = useRef<string | null | undefined>(undefined);
   const sessionStatus = session?.status;
   const sessionExpiresAt = session?.expiresAt;
   const sessionWalletAddress = session?.walletAddress;
@@ -84,6 +85,19 @@ export function BlinkRedemptionClient({ token }: { token: string }) {
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [loadSession, cluster, setCluster]);
+
+  useEffect(() => {
+    const transaction = session?.transaction ?? null;
+    if (lastTransactionRef.current === undefined) {
+      lastTransactionRef.current = transaction;
+      return;
+    }
+    if (lastTransactionRef.current === transaction) return;
+    lastTransactionRef.current = transaction;
+    // The dealer replaced the expired transaction in the same link.
+    setBroadcastSignature(null);
+    setError(null);
+  }, [session?.transaction]);
 
   useEffect(() => {
     if (!sessionStatus || ["completed", "cancelled"].includes(sessionStatus)) return;
@@ -267,7 +281,7 @@ export function BlinkRedemptionClient({ token }: { token: string }) {
     try {
       const currentBlockHeight = await client.rpc.getBlockHeight({ commitment: "confirmed" }).send();
       if (currentBlockHeight > BigInt(session.lastValidBlockHeight)) {
-        throw new Error("La transacción preparada caducó en Solana. Solicita al concesionario que genere un nuevo enlace.");
+        throw new Error("La transacción preparada caducó en Solana. Pide al concesionario que prepare una transacción nueva con este mismo enlace.");
       }
       await validateRedemptionIntentOnChain(client, session);
       const tx = getTransactionDecoder().decode(getBase64Encoder().encode(session.transaction));
@@ -275,11 +289,9 @@ export function BlinkRedemptionClient({ token }: { token: string }) {
       if (!("modifyAndSignTransactions" in signer)) {
         throw new Error("Esta wallet no permite firmar transacciones preparadas. Usa una wallet compatible con Solana Wallet Standard.");
       }
+      // Once the wallet returns a signed transaction it belongs to the customer:
+      // send it and report the real Solana error instead of discarding the signature.
       const [signed] = await signer.modifyAndSignTransactions([tx]);
-      const blockHeightAfterSignature = await client.rpc.getBlockHeight({ commitment: "confirmed" }).send();
-      if (blockHeightAfterSignature > BigInt(session.lastValidBlockHeight)) {
-        throw new Error("La transacción caducó mientras la wallet esperaba tu firma. Solicita un nuevo enlace al concesionario.");
-      }
       const customerSignature = signed.signatures[address(session.walletAddress)];
       if (!customerSignature || customerSignature.every((byte) => byte === 0)) {
         throw new Error("La wallet no devolvió la firma del cliente.");
@@ -369,7 +381,7 @@ export function BlinkRedemptionClient({ token }: { token: string }) {
         </div>
         {error && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-xs text-red-700">{error}</p>}
         {(expired && !completionVerified && !broadcastSignature) || session.status === "cancelled" ? (
-          <p className="mt-5 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">La solicitud expiró o fue cancelada. Solicita un nuevo enlace en el concesionario.</p>
+          <p className="mt-5 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">La solicitud expiró o fue cancelada. Pide al concesionario que te envíe un enlace nuevo.</p>
         ) : completionVerified ? (
           <div className="mt-5 rounded-xl border border-[#ccebd9] bg-[#f3fbf6] p-6 text-center">
             <div className="relative mx-auto flex h-20 w-20 items-center justify-center">

@@ -121,7 +121,7 @@ export async function POST(
 
     const currentBlockHeight = await chain.rpc.getBlockHeight({ commitment: "confirmed" }).send();
     if (currentBlockHeight > BigInt(session.lastValidBlockHeight)) {
-      return json({ error: "La transacción preparada caducó. Solicita al concesionario un nuevo enlace Blink." }, 409);
+      return json({ error: "La transacción preparada caducó. Pide al concesionario que prepare una transacción nueva con este mismo enlace." }, 409);
     }
 
     const transaction = getTransactionDecoder().decode(

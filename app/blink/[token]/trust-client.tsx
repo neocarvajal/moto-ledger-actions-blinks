@@ -208,12 +208,6 @@ export function BlinkTrustClient({ token }: { token: string }) {
     return <main className="flex min-h-screen items-center justify-center bg-[#f7f8fa] p-5"><section className="w-full max-w-md rounded-2xl border border-red-100 bg-white p-6 text-sm text-red-700">{error ?? "Solicitud no disponible."}</section></main>;
   }
 
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
-  const hasVerifiedWallet = Boolean(connectedAddress && verifiedWalletAddress === connectedAddress && accessToken && trust);
-  const actionUrl = origin && hasVerifiedWallet && accessToken
-    ? `${origin}/api/actions/blink-redemption/${token}?proof=${accessToken}`
-    : "";
-  const blinkUrl = actionUrl ? `https://dial.to/?action=solana-action:${encodeURIComponent(actionUrl)}` : "#";
 
   return (
     <main className="min-h-screen bg-[#f7f8fa] px-4 py-10">
@@ -313,12 +307,9 @@ export function BlinkTrustClient({ token }: { token: string }) {
               Firmar autoriza el canje y la quema de puntos. El recibo on-chain demuestra que el canje se registró; no demuestra que el taller ya haya prestado físicamente el servicio.
             </div>
             {selectedServiceId !== null && (
-              <a href={blinkUrl} target="_blank" rel="noreferrer" className={`mt-5 flex w-full items-center justify-center rounded-lg px-4 py-3 text-xs font-bold text-white ${data.disabled ? "pointer-events-none bg-[#9ca3af]" : "bg-[#e60012] hover:bg-[#c90010]"}`}>
-                {data.disabled ? "Esperando transacción del concesionario…" : "Continuar en wallet para firmar"}
+              <a href={`/firmar-blink/${token}`} target="_blank" rel="noreferrer" className={`mt-5 flex w-full items-center justify-center rounded-lg px-4 py-3 text-xs font-bold text-white ${data.disabled ? "pointer-events-none bg-[#9ca3af]" : "bg-[#e60012] hover:bg-[#c90010]"}`}>
+                {data.disabled ? "Esperando transacción del concesionario…" : "Firmar en esta página"}
               </a>
-            )}
-            {selectedServiceId !== null && (
-              <a href={`/firmar-blink/${token}`} target="_blank" rel="noreferrer" className="mt-2 flex w-full items-center justify-center rounded-lg border border-[#e2e5e8] px-4 py-3 text-xs font-bold text-[#424950] hover:bg-[#f7f8fa]">Firmar en esta página</a>
             )}
           </>
         ) : (

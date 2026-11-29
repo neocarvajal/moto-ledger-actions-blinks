@@ -15,6 +15,7 @@ import {
   setTransactionMessageFeePayerSigner,
   setTransactionMessageLifetimeUsingBlockhash,
   type Base58EncodedBytes,
+  type TransactionSigner,
 } from "@solana/kit";
 import { useConnectedWallet } from "@solana/kit-plugin-wallet/react";
 import { TOKEN_2022_PROGRAM_ADDRESS } from "@solana-program/token-2022";
@@ -97,6 +98,7 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
   const [loading, setLoading] = useState(true);
   const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [repreparing, setRepreparing] = useState(false);
   const [session, setSession] = useState<RedemptionSession | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [receipt, setReceipt] = useState<Receipt | null>(null);
@@ -373,7 +375,8 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
 
   const prepareRedemptionTransaction = useCallback(async (token: string, idCanjeValue: string, serviceId: number, saleAddress: string, motoAddress: string, kilometrajeActual: string) => {
     const serviceForCanje = services.find((item) => item.id === serviceId);
-    if (!connectedSigner || !connectedAccountAddress || !selectedCustomerRecord ||
+    const ownerSigner = connectedSigner;
+    if (!ownerSigner || !connectedAccountAddress || !selectedCustomerRecord ||
         !selectedSaleRecord || selectedSaleRecord.address !== saleAddress || selectedSaleRecord.data.moto !== motoAddress || !serviceForCanje || !wallet || !mint) {
       throw new Error("No están disponibles los datos necesarios para preparar el canje.");
     }
@@ -386,8 +389,8 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
     const [canjeServicio] = await deriveCanjeServicioPda(address(selectedCustomer), idCanje);
     const [kilometrajeMoto] = await deriveKilometrajeMotoPda(address(selectedSaleRecord.data.moto));
     const moto = await client.registro.accounts.moto.fetch(address(selectedSaleRecord.data.moto));
-    const instruction = await client.registro.instructions.canjearServicio({
-      owner: connectedSigner,
+    const buildInstruction = (owner: TransactionSigner<string>) => client.registro.instructions.canjearServicio({
+      owner,
       wallet: createNoopSigner(address(wallet)),
       concesionario: address(concesionario),
       programaFidelidad,
@@ -408,12 +411,29 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
     });
     // Start blockhash lifetime only after the customer wallet is ready to sign.
     const latestBlockhash = await client.rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
-    const message = pipe(
+    const buildMessage = (instruction: Awaited<ReturnType<typeof buildInstruction>>, feePayer: TransactionSigner<string>) => pipe(
       createTransactionMessage({ version: 0 }),
-      (tx) => setTransactionMessageFeePayerSigner(connectedSigner!, tx),
+      (tx) => setTransactionMessageFeePayerSigner(feePayer, tx),
       (tx) => appendTransactionMessageInstruction(instruction, tx),
       (tx) => setTransactionMessageLifetimeUsingBlockhash(latestBlockhash.value, tx),
     );
+
+    // Simulate with noop signatures before asking the dealer wallet to sign. This
+    // surfaces the real program error instead of a generic wallet preflight failure.
+    const simulationTransaction = await partiallySignTransactionMessageWithSigners(
+      buildMessage(await buildInstruction(createNoopSigner(address(connectedAccountAddress))), createNoopSigner(address(connectedAccountAddress)))
+    );
+    assertIsTransactionWithBlockhashLifetime(simulationTransaction);
+    const simulated = await client.rpc.simulateTransaction(
+      getBase64EncodedWireTransaction(simulationTransaction),
+      { encoding: "base64", sigVerify: false, commitment: "confirmed" },
+    ).send();
+    if (simulated.value.err) {
+      const logs = simulated.value.logs?.slice(-6).join(" | ");
+      throw new Error(`La simulación en Solana falló: ${JSON.stringify(simulated.value.err)}${logs ? ` · ${logs}` : ""}`);
+    }
+
+    const message = buildMessage(await buildInstruction(ownerSigner), ownerSigner);
     const partiallySigned = await partiallySignTransactionMessageWithSigners(message);
     assertIsTransactionWithBlockhashLifetime(partiallySigned);
     const ownerSignature = partiallySigned.signatures[address(connectedAccountAddress)];
@@ -542,6 +562,29 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
     }, 2000);
     return () => { window.clearInterval(timer); window.clearInterval(poll); };
   }, [session, client, services, loadChainData, loadCustomerBalance, prepareRedemptionTransaction]);
+
+  const reprepareTransaction = async () => {
+    if (!session || repreparing) return;
+    setRepreparing(true);
+    setSessionError(null);
+    try {
+      const response = await fetch(`/api/blink-redemption/${session.token}/reprepare`, {
+        method: "POST", cache: "no-store",
+        headers: { "x-owner-verification": session.ownerToken },
+      });
+      const payload = await response.json() as { error?: string; status?: string };
+      if (!response.ok) throw new Error(payload.error ?? "No se pudo preparar una transacción nueva.");
+      preparingRef.current = false;
+      setSession((current) => current?.token === session.token ? { ...current, status: "ready_to_prepare" } : current);
+      toast.success("Se preparará una transacción nueva con un blockhash vigente en este mismo enlace.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "No se pudo preparar una transacción nueva.";
+      setSessionError(message);
+      toast.error(message);
+    } finally {
+      setRepreparing(false);
+    }
+  };
 
   const startRedemption = async () => {
     if (cluster === "localnet") { toast.error("Los enlaces Blink requieren una red pública accesible desde el dispositivo del cliente."); return; }
@@ -763,8 +806,14 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
                     </div>
                   </div>
                   <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[10px] leading-relaxed text-amber-900">
-                    La transacción se prepara únicamente después de que el cliente selecciona un servicio y verifica su wallet. Así, el blockhash comienza a contar justo antes de solicitar la firma.
+                    La transacción se prepara únicamente después de que el cliente selecciona un servicio y verifica su wallet. Así, el blockhash comienza a contar justo antes de solicitar la firma. Si el cliente tarda y la transacción caduca, puedes generar otra con este mismo enlace sin cancelar el canje.
                   </div>
+                  {sessionError && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-[10px] leading-relaxed text-red-700">{sessionError}</p>}
+                  {session.status === "waiting_customer_signature" && !receipt && (
+                    <button type="button" onClick={() => void reprepareTransaction()} disabled={repreparing} className="mt-3 inline-flex items-center gap-2 rounded-lg border border-[#e2e5e8] bg-white px-4 py-2.5 text-[10px] font-bold text-[#424950] hover:bg-[#f7f8fa] disabled:cursor-not-allowed disabled:opacity-50">
+                      {repreparing ? "Preparando…" : "Preparar transacción nueva en este enlace"}
+                    </button>
+                  )}
                   {receipt && <button type="button" onClick={() => setShowBlinkModal(false)} className="mt-4 rounded-lg bg-[#252a30] px-4 py-2.5 text-[10px] font-semibold text-white">Cerrar ventana</button>}
                   {!receipt && <button type="button" onClick={() => setShowCancelConfirm(true)} disabled={session.status === "waiting_customer_signature" || session.status === "signed"} className="mt-4 inline-flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-[10px] font-bold text-red-700 shadow-sm transition hover:border-red-300 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50">Cancelar proceso y cerrar</button>}
                 </div>

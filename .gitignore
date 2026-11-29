@@ -46,3 +46,6 @@ next-env.d.ts
 # Local customer association migration artifacts
 customer-association-migration-report.json
 scripts/customer-association-mapping.json
+
+# Local workshop guide (not part of the repository)
+GUIA.md
