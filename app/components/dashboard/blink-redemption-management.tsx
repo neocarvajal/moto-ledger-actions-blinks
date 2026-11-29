@@ -730,7 +730,10 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
     } catch (error) {
       console.error("Service redemption preparation:", error);
       const detail = error instanceof Error ? error.message : "No se pudo preparar el enlace Blink.";
-      const message = `${detail} (red activa: ${cluster})`;
+      const walletChains = connected?.account && "chains" in connected.account ? (connected.account as { chains?: readonly string[] }).chains?.join(",") : undefined;
+      const walletName = connected?.wallet && "name" in connected.wallet ? (connected.wallet as { name?: string }).name : undefined;
+      const diag = [`red activa: ${cluster}`, walletName ? `wallet: ${walletName}` : null, walletChains ? `chains: ${walletChains}` : null].filter(Boolean).join(" · ");
+      const message = `${detail} (${diag})`;
       setSessionError(message); toast.error(message);
     } finally { setBusy(false); }
   };
