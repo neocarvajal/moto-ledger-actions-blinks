@@ -49,7 +49,7 @@ export async function POST(request: Request, context: { params: Promise<{ token:
     }
 
     const session = await getServiceRedemptionSession(token);
-    if (!session || session.status !== "waiting_customer_signature" || !session.transaction) {
+    if (!session || !["waiting_customer_ready", "ready_to_prepare", "waiting_customer_signature"].includes(session.status)) {
       return json({ error: "La solicitud no está disponible para verificación." }, 409);
     }
     if (body.account !== session.walletAddress) {
