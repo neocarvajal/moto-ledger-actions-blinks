@@ -385,8 +385,6 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
     const [tokenAccount] = await deriveToken2022Ata(address(wallet), address(mint));
     const [canjeServicio] = await deriveCanjeServicioPda(address(selectedCustomer), idCanje);
     const [kilometrajeMoto] = await deriveKilometrajeMotoPda(address(selectedSaleRecord.data.moto));
-    const existing = await client.rpc.getAccountInfo(canjeServicio, { encoding: "base64" }).send();
-    if (existing.value) throw new Error("El identificador de canje ya existe. Cancela la solicitud y genera un nuevo enlace Blink.");
     const moto = await client.registro.accounts.moto.fetch(address(selectedSaleRecord.data.moto));
     const instruction = await client.registro.instructions.canjearServicio({
       owner: connectedSigner,
@@ -566,17 +564,9 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
 
     setBusy(true); setSessionError(null); setShowBlinkModal(true); preparingRef.current = false;
     try {
-      const baseIdCanje = BigInt(Date.now());
-      const candidateIds = Array.from({ length: 5 }, (_, index) => baseIdCanje + BigInt(index));
-      const candidatePdas = await Promise.all(
-        candidateIds.map((candidate) => deriveCanjeServicioPda(address(selectedCustomer), candidate)),
-      );
-      const receipts = await client.rpc
-        .getMultipleAccounts(candidatePdas.map(([pda]) => pda), { encoding: "base64" })
-        .send();
-      const freeIndex = receipts.value.findIndex((account) => !account);
-      if (freeIndex === -1) throw new Error("No se pudo generar un identificador de canje único. Inténtalo nuevamente.");
-      const idCanje = candidateIds[freeIndex];
+      const entropy = new Uint32Array(1);
+      crypto.getRandomValues(entropy);
+      const idCanje = BigInt(Date.now()) * 1_048_576n + BigInt(entropy[0] & 0xfffff);
       const response = await fetch("/api/blink-redemption", {
         method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
         body: JSON.stringify({
