@@ -1,9 +1,9 @@
 import { createPublicKey, verify as verifySignature } from "node:crypto";
 import { address } from "@solana/kit";
 import { NextResponse } from "next/server";
-import { isRedemptionAddress, getServiceRedemptionSession, consumeServiceRedemptionChallenge, issueServiceRedemptionAccessToken } from "../../../../../lib/service-redemption-store";
+import { isRedemptionAddress, getServiceRedemptionSession, consumeServiceRedemptionChallenge, issueServiceRedemptionAccessToken } from "../../../../../lib/blink-redemption-store";
 import { createAppClient } from "../../../../../lib/solana-client";
-import { validateRedemptionIntentOnChain } from "../../../../../lib/service-redemption-chain-validation";
+import { validateRedemptionIntentOnChain } from "../../../../../lib/blink-redemption-chain-validation";
 import { deriveToken2022Ata } from "../../../../../lib/moto-ledger/pdas";
 
 export const runtime = "nodejs";

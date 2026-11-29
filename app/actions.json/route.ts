@@ -8,7 +8,7 @@ export async function GET() {
       rules: [
         {
           pathPattern: "/blink/**",
-          apiPath: "/api/actions/service-redemption/**",
+          apiPath: "/api/actions/blink-redemption/**",
         },
       ],
     },

@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { address, getBase64Encoder, getTransactionDecoder, getBase64EncodedWireTransaction, type Base64EncodedWireTransaction } from "@solana/kit";
-import { useConnectedWallet, useConnect, useDisconnect, useWallets } from "@solana/kit-plugin-wallet/react";
+import { address, getBase64Encoder, getTransactionDecoder, getBase64EncodedWireTransaction } from "@solana/kit";
+import { useConnectedWallet, useConnect, useWallets } from "@solana/kit-plugin-wallet/react";
 import { useAppClient } from "../../lib/client-provider";
 import { useCluster } from "../../components/cluster-context";
 import { validateRedemptionIntentOnChain } from "../../lib/service-redemption-chain-validation";
@@ -13,8 +13,6 @@ type Session = {
   owner: string;
   concesionario: string;
   cliente: string;
-  venta: string;
-  moto: string;
   clienteNombre: string;
   clienteCedula: string;
   walletAddress: string;
@@ -30,7 +28,6 @@ type Session = {
   signedTransaction: string | null;
   status: "waiting_customer_ready" | "ready_to_prepare" | "waiting_customer_signature" | "signed" | "completed" | "cancelled";
   expiresAt: number;
-  walletRequired?: boolean;
 };
 
 function shortAddress(value: string) {
@@ -43,35 +40,24 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
   const wallets = useWallets(client);
   const connected = useConnectedWallet(client);
   const { dispatchAsync: connect, isRunning: connecting } = useConnect(client);
-  const { dispatchAsync: disconnect, isRunning: disconnecting } = useDisconnect(client);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [expired, setExpired] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const [signing, setSigning] = useState(false);
   const [verifiedReceiptKey, setVerifiedReceiptKey] = useState<string | null>(null);
-  const [accessToken, setAccessToken] = useState<string | null>(null);
-  const [verifiedWalletAddress, setVerifiedWalletAddress] = useState<string | null>(null);
-  const [verifyingWallet, setVerifyingWallet] = useState(false);
-  const [broadcastSignature, setBroadcastSignature] = useState<string | null>(null);
   const readyRequestedRef = useRef<string | null>(null);
-  const verificationRef = useRef<string | null>(null);
   const sessionStatus = session?.status;
   const sessionExpiresAt = session?.expiresAt;
   const sessionWalletAddress = session?.walletAddress;
   const connectedWalletAddress = connected?.account.address;
-  const walletVerificationStale = Boolean(accessToken && connectedWalletAddress !== verifiedWalletAddress);
-  const activeAccessToken = walletVerificationStale ? null : accessToken;
 
   const loadSession = useCallback(async () => {
-    const response = await fetch(`/api/service-redemption/${token}`, {
-      cache: "no-store",
-      headers: activeAccessToken ? { "x-wallet-verification": activeAccessToken } : {},
-    });
+    const response = await fetch(`/api/service-redemption/${token}`, { cache: "no-store" });
     const payload = (await response.json()) as Session & { error?: string };
     if (!response.ok) throw new Error(payload.error ?? "La solicitud expiró.");
     return payload;
-  }, [token, activeAccessToken]);
+  }, [token]);
 
   useEffect(() => {
     let active = true;
@@ -87,11 +73,7 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
 
   useEffect(() => {
     if (!sessionStatus || ["completed", "cancelled"].includes(sessionStatus)) return;
-    const checkExpiry = () => {
-      if (sessionExpiresAt) setExpired(Date.now() >= sessionExpiresAt);
-    };
-    checkExpiry();
-    const timer = window.setInterval(checkExpiry, 1000);
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
     const poll = window.setInterval(() => {
       void loadSession().then(setSession).catch((cause) => setError(cause instanceof Error ? cause.message : "No se pudo actualizar la solicitud."));
     }, 2000);
@@ -100,110 +82,14 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
 
   useEffect(() => {
     if (
-      !session?.walletRequired ||
-      !connectedWalletAddress ||
-      verificationRef.current === connectedWalletAddress
-    ) return;
-
-    let active = true;
-    setAccessToken(null);
-    setVerifyingWallet(true);
-    setError(null);
-
-    void (async () => {
-      try {
-        const challengeResponse = await fetch(
-          `/api/actions/service-redemption/${token}/verify/challenge`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            cache: "no-store",
-            body: JSON.stringify({ account: connectedWalletAddress }),
-          },
-        );
-        const challenge = await challengeResponse.json() as { message?: string; error?: string };
-        if (!challengeResponse.ok || !challenge.message) {
-          throw new Error(challenge.error ?? "Esta wallet no está vinculada al cliente de la solicitud.");
-        }
-
-        const signature = await client.wallet.signMessage(
-          new TextEncoder().encode(challenge.message),
-        );
-        if (!signature) throw new Error("La wallet no devolvió la firma de verificación.");
-        let binary = "";
-        for (const byte of signature) binary += String.fromCharCode(byte);
-
-        const verifyResponse = await fetch(
-          `/api/actions/service-redemption/${token}/verify`,
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            cache: "no-store",
-            body: JSON.stringify({ account: connectedWalletAddress, signature: btoa(binary) }),
-          },
-        );
-        const verified = await verifyResponse.json() as { accessToken?: string; error?: string };
-        if (!verifyResponse.ok || !verified.accessToken) {
-          throw new Error(verified.error ?? "No se pudo verificar la propiedad de la wallet.");
-        }
-
-        const privateResponse = await fetch(`/api/service-redemption/${token}`, {
-          cache: "no-store",
-          headers: { "x-wallet-verification": verified.accessToken },
-        });
-        const privateSession = await privateResponse.json() as Session & { error?: string };
-        if (!privateResponse.ok || privateSession.walletRequired) {
-          throw new Error(privateSession.error ?? "No se pudieron cargar los detalles protegidos del canje.");
-        }
-        if (active) {
-          verificationRef.current = connectedWalletAddress;
-          setAccessToken(verified.accessToken);
-          setVerifiedWalletAddress(connectedWalletAddress);
-          setSession(privateSession);
-        }
-      } catch (cause) {
-        if (active) {
-          setError(cause instanceof Error ? cause.message : "No se pudo verificar la wallet.");
-          verificationRef.current = null;
-        }
-      } finally {
-        if (active) setVerifyingWallet(false);
-      }
-    })();
-
-    return () => {
-      active = false;
-      if (verificationRef.current !== connectedWalletAddress) verificationRef.current = null;
-    };
-  }, [session?.walletRequired, connectedWalletAddress, token, client]);
-
-  useEffect(() => {
-    if (!walletVerificationStale) return;
-    verificationRef.current = null;
-    readyRequestedRef.current = null;
-    let active = true;
-    void fetch(`/api/service-redemption/${token}`, { cache: "no-store" })
-      .then(async (response) => {
-        const publicSession = await response.json() as Session;
-        if (response.ok && active) setSession(publicSession);
-      })
-      .catch(() => {
-        if (active) setSession(null);
-      });
-    return () => { active = false; };
-  }, [connectedWalletAddress, walletVerificationStale, token]);
-
-  useEffect(() => {
-    if (
       sessionStatus !== "waiting_customer_ready" ||
-      !accessToken ||
       connectedWalletAddress !== sessionWalletAddress ||
       readyRequestedRef.current === token
     ) return;
     readyRequestedRef.current = token;
     void fetch(`/api/service-redemption/${token}/ready`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-wallet-verification": accessToken },
+      headers: { "Content-Type": "application/json" },
       cache: "no-store",
       body: JSON.stringify({ walletAddress: connectedWalletAddress }),
     }).then(async (response) => {
@@ -214,9 +100,9 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
       readyRequestedRef.current = null;
       setError(cause instanceof Error ? cause.message : "No se pudo avisar al concesionario.");
     });
-  }, [sessionStatus, sessionWalletAddress, connectedWalletAddress, token, loadSession, accessToken]);
+  }, [sessionStatus, sessionWalletAddress, connectedWalletAddress, token, loadSession]);
 
-  const signedSession = session && ["waiting_customer_signature", "signed", "completed"].includes(session.status) ? session : null;
+  const signedSession = session?.status === "signed" ? session : null;
   const signedCliente = signedSession?.cliente;
   const signedIdCanje = signedSession?.idCanje;
   const signedWalletAddress = signedSession?.walletAddress;
@@ -224,16 +110,14 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
   const signedMint = signedSession?.mint;
   const signedServicioId = signedSession?.servicioId;
   const signedPuntos = signedSession?.puntos;
-  const signedVenta = signedSession?.venta;
-  const signedMoto = signedSession?.moto;
   const signedReceiptKey = signedSession
-    ? [signedSession.cliente, signedSession.idCanje, signedSession.walletAddress, signedSession.concesionario, signedSession.mint, signedSession.servicioId, signedSession.puntos, signedSession.venta, signedSession.moto].join(":")
+    ? [signedSession.cliente, signedSession.idCanje, signedSession.walletAddress, signedSession.concesionario, signedSession.mint, signedSession.servicioId, signedSession.puntos].join(":")
     : null;
   const completionVerified = signedReceiptKey !== null && verifiedReceiptKey === signedReceiptKey;
 
   useEffect(() => {
     let active = true;
-    if (!signedCliente || !signedIdCanje || !signedWalletAddress || !signedConcesionario || !signedMint || signedServicioId === undefined || !signedPuntos || !signedVenta || !signedMoto) return;
+    if (!signedCliente || !signedIdCanje || !signedWalletAddress || !signedConcesionario || !signedMint || signedServicioId === undefined || !signedPuntos) return;
     const verifyReceipt = async () => {
       try {
         const [receiptPda] = await deriveCanjeServicioPda(address(signedCliente), BigInt(signedIdCanje));
@@ -247,18 +131,16 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
           data.mint === signedMint &&
           data.idCanje === BigInt(signedIdCanje) &&
           data.servicioId === signedServicioId &&
-          data.puntos === BigInt(signedPuntos) &&
-          data.venta === signedVenta &&
-          data.moto === signedMoto
+          data.puntos === BigInt(signedPuntos)
         ) setVerifiedReceiptKey(signedReceiptKey);
       } catch {
-        // The receipt does not exist until the wallet broadcasts the signed transaction.
+        // The receipt may not exist until the dealership submits the signed transaction.
       }
     };
     void verifyReceipt();
     const poll = window.setInterval(() => { void verifyReceipt(); }, 2000);
     return () => { active = false; window.clearInterval(poll); };
-  }, [client, signedCliente, signedIdCanje, signedWalletAddress, signedConcesionario, signedMint, signedServicioId, signedPuntos, signedVenta, signedMoto, signedReceiptKey]);
+  }, [client, signedCliente, signedIdCanje, signedWalletAddress, signedConcesionario, signedMint, signedServicioId, signedPuntos, signedReceiptKey]);
 
   const sign = async () => {
     if (!session?.transaction || !connected?.signer || connected.account.address !== session.walletAddress || signing) return;
@@ -267,7 +149,7 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
     try {
       const currentBlockHeight = await client.rpc.getBlockHeight({ commitment: "confirmed" }).send();
       if (currentBlockHeight > BigInt(session.lastValidBlockHeight)) {
-        throw new Error("La transacción preparada caducó en Solana. Solicita al concesionario que genere un nuevo enlace.");
+        throw new Error("La transacción preparada caducó en Solana. Solicita al concesionario que genere un nuevo QR.");
       }
       await validateRedemptionIntentOnChain(client, session);
       const tx = getTransactionDecoder().decode(getBase64Encoder().encode(session.transaction));
@@ -278,26 +160,20 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
       const [signed] = await signer.modifyAndSignTransactions([tx]);
       const blockHeightAfterSignature = await client.rpc.getBlockHeight({ commitment: "confirmed" }).send();
       if (blockHeightAfterSignature > BigInt(session.lastValidBlockHeight)) {
-        throw new Error("La transacción caducó mientras la wallet esperaba tu firma. Solicita un nuevo enlace al concesionario.");
+        throw new Error("La transacción caducó mientras la wallet esperaba tu firma. Solicita un nuevo QR al concesionario.");
       }
       const customerSignature = signed.signatures[address(session.walletAddress)];
       if (!customerSignature || customerSignature.every((byte) => byte === 0)) {
         throw new Error("La wallet no devolvió la firma del cliente.");
       }
-      const wireTransaction = getBase64EncodedWireTransaction(signed) as Base64EncodedWireTransaction;
-      const signature = await client.rpc.sendTransaction(wireTransaction, {
-        encoding: "base64",
-        preflightCommitment: "confirmed",
-        maxRetries: 3n,
-      }).send();
-      setBroadcastSignature(signature);
-      for (let attempt = 0; attempt < 30; attempt += 1) {
-        const statuses = await client.rpc.getSignatureStatuses([signature]).send();
-        const status = statuses.value[0];
-        if (status?.err) throw new Error(`La transacción fue rechazada por Solana: ${JSON.stringify(status.err)}`);
-        if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") break;
-        await new Promise((resolve) => window.setTimeout(resolve, 1000));
-      }
+      const response = await fetch(`/api/service-redemption/${token}/signed`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ transaction: getBase64EncodedWireTransaction(signed) }),
+      });
+      const payload = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(payload.error ?? "No se pudo entregar la firma.");
       setSession(await loadSession());
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No se pudo firmar el canje.");
@@ -309,44 +185,9 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
   if (loading) return <main className="flex min-h-screen items-center justify-center bg-[#f7f8fa] p-5"><p className="text-sm text-[#68717b]">Consultando solicitud en Solana…</p></main>;
   if (!session) return <main className="flex min-h-screen items-center justify-center bg-[#f7f8fa] p-5"><section className="max-w-md rounded-2xl bg-white p-6 text-sm text-red-700">{error ?? "Solicitud no disponible."}</section></main>;
 
-  if (session.walletRequired || walletVerificationStale) {
-    return (
-      <main className="flex min-h-screen items-center justify-center bg-[#f7f8fa] p-5">
-        <section className="w-full max-w-md rounded-2xl border border-[#e9ebee] bg-white p-6 shadow-sm sm:p-8">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#e60012] text-sm font-black text-white">ML</div>
-          <p className="mt-5 text-[9px] font-bold tracking-[0.18em] text-[#e60012]">MOTOLEDGER · CANJE TOKEN-2022</p>
-          <h1 className="mt-2 text-xl font-bold text-[#252a30]">Verifica tu wallet</h1>
-          <p className="mt-2 text-xs leading-relaxed text-[#737b84]">Los datos del cliente y del canje permanecen protegidos. Conecta la wallet vinculada al cliente y firma un mensaje de verificación. Esta firma no mueve fondos ni autoriza el canje.</p>
-          <div className="mt-5 rounded-xl border border-[#e9ebee] bg-[#fafbfc] p-4 text-xs text-[#68717b]">
-            <p className="font-semibold text-[#424950]">Solicitud temporal de MotoLedger</p>
-            <p className="mt-2">Red: {session.cluster}</p>
-            <p className="mt-1">Los detalles se mostrarán después de verificar la propiedad de la wallet.</p>
-          </div>
-          {error && <p role="alert" className="mt-4 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">{error}</p>}
-          {verifyingWallet ? (
-            <p className="mt-5 rounded-lg bg-[#f7f8fa] p-3 text-xs text-[#68717b]">Verificando la wallet mediante una firma de mensaje…</p>
-          ) : !connected ? (
-            <div className="mt-5 space-y-2">
-              <p className="text-xs font-semibold text-[#424950]">Selecciona tu wallet</p>
-              {wallets.map((wallet) => (
-                <button key={wallet.name} type="button" disabled={connecting} onClick={() => { void connect(wallet).catch((cause) => setError(cause instanceof Error ? cause.message : "No se pudo conectar la wallet.")); }} className="flex w-full items-center gap-3 rounded-xl border border-[#e2e5e8] px-4 py-3 text-left text-xs font-semibold text-[#424950] hover:border-[#e60012] disabled:opacity-50">
-                  {wallet.icon && <Image src={wallet.icon} alt="" width={24} height={24} unoptimized className="h-6 w-6 rounded-md" />}
-                  {wallet.name}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <>
-              <div className="mt-5 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">La wallet conectada no coincide o no pudo verificarse. Desconéctala e intenta con la cuenta registrada en el concesionario.</div>
-              <button type="button" disabled={disconnecting} onClick={() => { void disconnect().catch(() => setError("No se pudo desconectar la wallet.")); }} className="mt-3 w-full rounded-lg border border-[#e2e5e8] px-4 py-3 text-xs font-semibold text-[#424950] disabled:opacity-50">{disconnecting ? "Desconectando…" : "Desconectar wallet"}</button>
-            </>
-          )}
-        </section>
-      </main>
-    );
-  }
-
-  const canSign = session.status === "waiting_customer_signature" && !expired && !broadcastSignature && !completionVerified && Boolean(session.transaction) && connected?.account.address === session.walletAddress;
+  const remaining = Math.max(0, Math.ceil((session.expiresAt - now) / 1000));
+  const expired = remaining === 0 && session.status !== "signed";
+  const canSign = session.status === "waiting_customer_signature" && Boolean(session.transaction) && connected?.account.address === session.walletAddress;
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-[#f7f8fa] p-5">
@@ -355,7 +196,7 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
         <p className="mt-5 text-[9px] font-bold tracking-[0.18em] text-[#e60012]">MOTOLEDGER · CANJE TOKEN-2022</p>
         <h1 className="mt-2 text-xl font-bold text-[#252a30]">Autorizar canje de puntos</h1>
         <p className="mt-2 text-xs leading-relaxed text-[#737b84]">Revisa los datos antes de firmar. Tu wallet autorizará la quema de puntos indicada; no compartas tu frase semilla ni claves privadas.</p>
-        <p className="mt-2 text-[10px] leading-relaxed text-[#858d96]">La transacción se prepara cuando conectas la wallet vinculada, para que su vigencia no se consuma mientras abres el enlace.</p>
+        <p className="mt-2 text-[10px] leading-relaxed text-[#858d96]">La transacción se prepara cuando conectas la wallet vinculada, para que su vigencia no se consuma mientras escaneas el QR.</p>
         <div className="mt-5 rounded-xl bg-[#f7f8fa] p-4 text-xs">
           <div className="grid grid-cols-2 gap-4">
             <div className="col-span-2"><p className="text-[9px] font-semibold uppercase text-[#9299a1]">Servicio</p><p className="mt-1 font-bold text-[#252a30]">{session.servicioNombre}</p></div>
@@ -367,10 +208,16 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
             <div className="col-span-2"><p className="text-[9px] font-semibold uppercase text-[#9299a1]">Wallet que debe firmar</p><p className="mt-1 break-all font-mono text-[#424950]">{session.walletAddress}</p></div>
           </div>
         </div>
+        {!completionVerified && (
+          <div className="mt-4 flex items-center justify-between rounded-lg border border-[#e9ebee] p-3 text-xs">
+            <span className="text-[#68717b]">Tiempo restante</span>
+            <strong className={remaining <= 30 ? "font-mono text-red-600" : "font-mono text-[#252a30]"}>{Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}</strong>
+          </div>
+        )}
         {error && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-xs text-red-700">{error}</p>}
-        {(expired && !completionVerified && !broadcastSignature) || session.status === "cancelled" ? (
-          <p className="mt-5 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">La solicitud expiró o fue cancelada. Solicita un nuevo enlace en el concesionario.</p>
-        ) : completionVerified ? (
+        {expired || session.status === "cancelled" ? (
+          <p className="mt-5 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">La solicitud expiró o fue cancelada. Solicita un nuevo QR en el concesionario.</p>
+        ) : session.status === "signed" && completionVerified ? (
           <div className="mt-5 rounded-xl border border-[#ccebd9] bg-[#f3fbf6] p-6 text-center">
             <div className="relative mx-auto flex h-20 w-20 items-center justify-center">
               <span className="absolute inset-0 animate-ping rounded-full bg-[#d8f4e4] opacity-60" />
@@ -388,8 +235,6 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
             </div>
             <p className="mt-4 text-[10px] text-[#68717b]">Ya puedes cerrar esta página con seguridad.</p>
           </div>
-        ) : broadcastSignature ? (
-          <p className="mt-5 rounded-lg bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">Firma enviada a Solana. Verificando el recibo del canje…</p>
         ) : session.status === "signed" ? (
           <p className="mt-5 rounded-lg bg-emerald-50 p-3 text-xs font-semibold text-emerald-800">Firma recibida. Verificando el recibo del canje directamente en Solana…</p>
         ) : cluster !== session.cluster ? (

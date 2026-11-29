@@ -4,16 +4,12 @@ export type RedemptionCluster = "devnet" | "testnet" | "mainnet" | "localnet";
 
 export type ServiceRedemptionSession = {
   owner: string;
-  ownerAccessTokenHash: string;
   concesionario: string;
   cliente: string;
-  venta: string;
-  moto: string;
   clienteNombre: string;
   clienteCedula: string;
   walletAddress: string;
   mint: string;
-  catalogServices: { id: number; nombre: string; descripcion: string; puntos: string }[];
   servicioId: number;
   servicioNombre: string;
   puntos: string;
@@ -28,8 +24,7 @@ export type ServiceRedemptionSession = {
   expiresAt: number;
 };
 
-const configuredTtl = Number(process.env.SERVICE_REDEMPTION_TTL_SECONDS);
-const SESSION_TTL_SECONDS = Number.isInteger(configuredTtl) && configuredTtl > 0 ? configuredTtl : 1800;
+const SESSION_TTL_SECONDS = 300;
 const KEY_PREFIX = "moto-ledger:service-redemption:";
 const ADDRESS_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
@@ -81,30 +76,12 @@ export function createServiceRedemptionToken() {
   return randomBytes(32).toString("hex");
 }
 
-export function createServiceRedemptionOwnerToken() {
-  return randomBytes(32).toString("hex");
-}
-
-export function hashServiceRedemptionOwnerToken(token: string) {
-  return createHash("sha256").update(token).digest("hex");
-}
-
 export async function createServiceRedemptionSession(
   token: string,
   input: Omit<ServiceRedemptionSession, "lastValidBlockHeight" | "transaction" | "signedTransaction" | "status" | "createdAt" | "expiresAt">
 ) {
-  if (!Array.isArray(input.catalogServices) || input.catalogServices.length === 0 || input.catalogServices.length > 255 || input.catalogServices.some((item) => !Number.isInteger(item.id) || item.id < 0 || item.id > 255 || !item.nombre || item.nombre.length > 100 || !/^\d+$/.test(item.puntos) || BigInt(item.puntos) <= 0n)) {
-    throw new Error("El catálogo de servicios no es válido.");
-  }
   if (!Number.isInteger(input.servicioId) || input.servicioId < 0 || input.servicioId > 255) {
     throw new Error("El servicio seleccionado no es válido.");
-  }
-  const initialService = input.catalogServices.find((item) => item.id === input.servicioId);
-  if (!initialService || initialService.nombre !== input.servicioNombre || initialService.puntos !== input.puntos) {
-    throw new Error("El servicio inicial debe pertenecer al catálogo enviado.");
-  }
-  if (new Set(input.catalogServices.map((item) => item.id)).size !== input.catalogServices.length) {
-    throw new Error("El catálogo contiene identificadores de servicio duplicados.");
   }
   if (!/^\d+$/.test(input.puntos) || BigInt(input.puntos) <= 0n) {
     throw new Error("La cantidad de puntos no es válida.");
@@ -112,7 +89,7 @@ export async function createServiceRedemptionSession(
   if (!/^\d+$/.test(input.kilometrajeActual) || !/^\d+$/.test(input.idCanje)) {
     throw new Error("Los datos del canje no son válidos.");
   }
-  for (const value of [input.owner, input.concesionario, input.cliente, input.venta, input.moto, input.walletAddress, input.mint]) {
+  for (const value of [input.owner, input.concesionario, input.cliente, input.walletAddress, input.mint]) {
     if (!isRedemptionAddress(value)) throw new Error("La solicitud contiene una dirección inválida.");
   }
 
@@ -141,71 +118,7 @@ export async function getServiceRedemptionSession(token: string) {
   return session;
 }
 
-export async function isServiceRedemptionOwnerTokenValid(token: string, ownerToken: string | null) {
-  if (!ownerToken || !/^[a-f0-9]{64}$/.test(ownerToken)) return false;
-  const session = await getServiceRedemptionSession(token);
-  if (!session) return false;
-  const digest = hashServiceRedemptionOwnerToken(ownerToken);
-  return digest === session.ownerAccessTokenHash;
-}
-
-export async function createServiceRedemptionChallenge(token: string, wallet: string, message: string) {
-  if (!isRedemptionAddress(wallet) || !message || message.length > 2_000) {
-    throw new Error("El desafío de verificación no es válido.");
-  }
-  const result = await redisCommand<string>(
-    "SET",
-    `${redisKey(token)}:challenge:${wallet}`,
-    message,
-    "EX",
-    "300"
-  );
-  if (result !== "OK") throw new Error("No se pudo crear el desafío de verificación.");
-}
-
-export async function issueServiceRedemptionAccessToken(token: string, wallet: string) {
-  if (!isRedemptionAddress(wallet)) throw new Error("La wallet de verificación no es válida.");
-  const accessToken = randomBytes(32).toString("hex");
-  const digest = createHash("sha256").update(accessToken).digest("hex");
-  await redisCommand(
-    "SET",
-    `${redisKey(token)}:access:${wallet}:${digest}`,
-    "1",
-    "EX",
-    String(SESSION_TTL_SECONDS)
-  );
-  return accessToken;
-}
-
-export async function isServiceRedemptionAccessTokenValid(token: string, wallet: string, accessToken: string | null) {
-  if (!isRedemptionAddress(wallet) || !accessToken || !/^[a-f0-9]{64}$/.test(accessToken)) return false;
-  const digest = createHash("sha256").update(accessToken).digest("hex");
-  const result = await redisCommand<string | null>(
-    "GET",
-    `${redisKey(token)}:access:${wallet}:${digest}`
-  );
-  return result === "1";
-}
-
-export async function consumeServiceRedemptionAccessToken(token: string, wallet: string, accessToken: string | null) {
-  if (!isRedemptionAddress(wallet) || !accessToken || !/^[a-f0-9]{64}$/.test(accessToken)) return false;
-  const digest = createHash("sha256").update(accessToken).digest("hex");
-  const result = await redisCommand<string | null>(
-    "GETDEL",
-    `${redisKey(token)}:access:${wallet}:${digest}`
-  );
-  return result === "1";
-}
-
-export async function consumeServiceRedemptionChallenge(token: string, wallet: string) {
-  if (!isRedemptionAddress(wallet)) return null;
-  return redisCommand<string | null>(
-    "GETDEL",
-    `${redisKey(token)}:challenge:${wallet}`
-  );
-}
-
-export async function claimServiceRedemptionValue(token: string, field: "transaction" | "signed" | "selection", value: string) {
+export async function claimServiceRedemptionValue(token: string, field: "transaction" | "signed", value: string) {
   if (!value || value.length > 20_000) throw new Error("Valor de solicitud inválido.");
   const result = await redisCommand<string>(
     "SET",
@@ -227,21 +140,18 @@ export async function updateServiceRedemptionSession(
   if (!current) return null;
   const next = update(current);
   const immutableFields: (keyof ServiceRedemptionSession)[] = [
-    "owner", "ownerAccessTokenHash", "concesionario", "cliente", "venta", "moto", "clienteNombre", "clienteCedula",
-    "walletAddress", "mint", "catalogServices", "kilometrajeActual", "idCanje", "cluster", "createdAt", "expiresAt",
+    "owner", "concesionario", "cliente", "clienteNombre", "clienteCedula",
+    "walletAddress", "mint", "servicioId", "servicioNombre", "puntos",
+    "kilometrajeActual", "idCanje", "cluster", "createdAt", "expiresAt",
   ];
   if (immutableFields.some((field) => next[field] !== current[field])) {
     throw new Error("No se puede modificar la intención original del canje.");
-  }
-  const serviceChanged = next.servicioId !== current.servicioId || next.servicioNombre !== current.servicioNombre || next.puntos !== current.puntos;
-  if (serviceChanged && (current.status !== "waiting_customer_ready" || next.status !== "ready_to_prepare")) {
-    throw new Error("El servicio solo puede seleccionarse una vez y antes de preparar la transacción.");
   }
 
   const allowedTransitions: Record<ServiceRedemptionSession["status"], ServiceRedemptionSession["status"][]> = {
     waiting_customer_ready: ["ready_to_prepare", "cancelled"],
     ready_to_prepare: ["waiting_customer_signature", "cancelled"],
-    waiting_customer_signature: ["signed", "completed"],
+    waiting_customer_signature: ["signed", "cancelled"],
     signed: ["completed", "cancelled"],
     completed: [],
     cancelled: [],

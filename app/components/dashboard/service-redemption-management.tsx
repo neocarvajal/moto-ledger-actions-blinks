@@ -15,9 +15,11 @@ import {
   setTransactionMessageFeePayerSigner,
   setTransactionMessageLifetimeUsingBlockhash,
   type Base58EncodedBytes,
+  type Base64EncodedWireTransaction,
 } from "@solana/kit";
 import { useConnectedWallet } from "@solana/kit-plugin-wallet/react";
 import { TOKEN_2022_PROGRAM_ADDRESS } from "@solana-program/token-2022";
+import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
 import { useAppClient } from "../../lib/client-provider";
 import { fetchLatestMotorcycleMileage } from "../../lib/moto-ledger/mileage";
@@ -50,17 +52,7 @@ type SelectedSale = Sale & {
   };
 };
 type Service = { id: number; nombre: string; descripcion: string; puntos: bigint; activo: boolean };
-type Opportunity = { customerAddress: string; customerName: string; saleAddress: string; motoAddress: string; model: string; mileage: bigint; warrantyActive: boolean; wallet: string | null; balance: bigint };
-type RedemptionSession = { token: string; ownerToken: string; url: string; expiresAt: number; idCanje: string; kilometrajeActual: string; status?: string };
-
-const SESSION_STATUS_RANK: Record<string, number> = {
-  waiting_customer_ready: 0,
-  ready_to_prepare: 1,
-  waiting_customer_signature: 2,
-  signed: 3,
-  completed: 4,
-  cancelled: 5,
-};
+type RedemptionSession = { token: string; url: string; expiresAt: number; idCanje: string; status?: string };
 type Receipt = { signature: string; address: string; points: bigint };
 
 function shortAddress(value: string) {
@@ -83,8 +75,6 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [sales, setSales] = useState<Sale[]>([]);
   const [redemptions, setRedemptions] = useState<RedemptionRecord[]>([]);
-  const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
-  const [loadingOpportunities, setLoadingOpportunities] = useState(false);
   const [services, setServices] = useState<Service[]>([]);
   const [catalogReady, setCatalogReady] = useState(false);
   const [selectedCustomer, setSelectedCustomer] = useState("");
@@ -100,9 +90,9 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
   const [session, setSession] = useState<RedemptionSession | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [receipt, setReceipt] = useState<Receipt | null>(null);
-  const [showBlinkModal, setShowBlinkModal] = useState(false);
+  const [showQrModal, setShowQrModal] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
-  const [sessionError, setSessionError] = useState<string | null>(null);
+  const [qrError, setQrError] = useState<string | null>(null);
   const sendingRef = useRef(false);
   const preparingRef = useRef(false);
 
@@ -113,7 +103,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
   const selectedServiceRecord = services.find((item) => String(item.id) === selectedService) ?? null;
 
   useEffect(() => {
-    if (!showBlinkModal && !showCancelConfirm) return;
+    if (!showQrModal && !showCancelConfirm) return;
     const previousBodyOverflow = document.body.style.overflow;
     const previousDocumentOverflow = document.documentElement.style.overflow;
     document.body.style.overflow = "hidden";
@@ -122,7 +112,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
       document.body.style.overflow = previousBodyOverflow;
       document.documentElement.style.overflow = previousDocumentOverflow;
     };
-  }, [showBlinkModal, showCancelConfirm]);
+  }, [showQrModal, showCancelConfirm]);
 
   const loadChainData = useCallback(async () => {
     if (!connectedAccountAddress) {
@@ -211,7 +201,6 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
       setSales(saleRecords);
       setRedemptions(redemptionRecords.sort((a, b) => Number(b.data.fechaCanje - a.data.fechaCanje)));
       setServices(activeServices);
-      setSelectedService((current) => activeServices.some((item) => String(item.id) === current) ? current : String(activeServices[0]?.id ?? ""));
       setMint(program.data.mint);
       setSelectedCustomer((current) => customerRecords.some((item) => item.address === current) ? current : "");
       setSelectedSale((current) => saleRecords.some((item) => item.address === current) ? current : "");
@@ -235,15 +224,15 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
     [redemptions, selectedCustomer]
   );
 
+  const customerSales = useMemo(
+    () => sales.filter((sale) => sale.data.cliente === selectedCustomer),
+    [sales, selectedCustomer]
+  );
+
   const [saleDetails, setSaleDetails] = useState<SelectedSale | null>(null);
   const activeSaleDetails = saleDetails?.address === selectedSaleRecord?.address
     ? saleDetails
     : null;
-  const mileageForWarranty = /^\d+$/.test(mileage) ? BigInt(mileage) : activeSaleDetails?.kilometrajeActual ?? 0n;
-  const effectiveWarrantyActive = Boolean(activeSaleDetails &&
-    activeSaleDetails.garantia.estado === EstadoGarantia.Activa &&
-    BigInt(Math.floor(now / 1000)) <= activeSaleDetails.garantia.fechaVencimiento &&
-    mileageForWarranty <= activeSaleDetails.garantia.kilometrajeMaximo);
 
   useEffect(() => {
     let active = true;
@@ -314,70 +303,12 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
     return () => window.clearTimeout(timer);
   }, [loadCustomerBalance]);
 
-  useEffect(() => {
-    let active = true;
-    const ready = catalogReady && Boolean(mint) && customers.length > 0 && sales.length > 0 && services.length > 0;
-    const timer = window.setTimeout(() => {
-      if (!ready) {
-        setOpportunities([]);
-        setLoadingOpportunities(false);
-        return;
-      }
-      setLoadingOpportunities(true);
-      void (async () => {
-        const rows: Opportunity[] = [];
-        const nowSeconds = BigInt(Math.floor(Date.now() / 1000));
-        for (const sale of sales) {
-          const customer = customers.find((item) => item.address === sale.data.cliente);
-          if (!customer) continue;
-          try {
-            const [walletPda] = await deriveWalletClientePda(address(customer.address));
-            const walletAccount = await client.registro.accounts.walletCliente.fetch(walletPda);
-            if (walletAccount.data.cliente !== customer.address) continue;
-            const linkedWallet = walletAccount.data.wallet;
-            const [ata] = await deriveToken2022Ata(address(linkedWallet), address(mint!));
-            const tokenInfo = await client.rpc.getAccountInfo(ata, { encoding: "base64" }).send();
-            let customerBalance = 0n;
-            if (tokenInfo.value) {
-              const tokenBalance = await client.rpc.getTokenAccountBalance(ata).send();
-              customerBalance = BigInt(tokenBalance.value.amount);
-            }
-            const moto = await client.registro.accounts.moto.fetch(address(sale.data.moto));
-            if (moto.data.concesionario !== concesionario || moto.data.garantia === undefined) continue;
-            const warranty = await client.registro.accounts.garantia.fetch(address(moto.data.garantia));
-            if (warranty.data.moto !== sale.data.moto || warranty.data.concesionario !== concesionario) continue;
-            const currentMileage = await fetchLatestMotorcycleMileage(client, address(sale.data.moto), address(concesionario));
-            const warrantyActive = warranty.data.estado === EstadoGarantia.Activa &&
-              nowSeconds <= warranty.data.fechaVencimiento &&
-              currentMileage <= warranty.data.kilometrajeMaximo;
-            rows.push({
-              customerAddress: customer.address,
-              customerName: customer.data.nombreCliente,
-              saleAddress: sale.address,
-              motoAddress: sale.data.moto,
-              model: `${moto.data.marca} ${moto.data.modelo}`,
-              mileage: currentMileage,
-              warrantyActive,
-              wallet: linkedWallet,
-              balance: customerBalance,
-            });
-          } catch (error) {
-            console.warn("Blink eligibility check failed:", sale.address, error);
-          }
-        }
-        if (active) setOpportunities(rows.filter((item) => item.balance > 0n && !item.warrantyActive && Boolean(item.wallet) && services.some((service) => service.puntos <= item.balance)));
-      })().finally(() => { if (active) setLoadingOpportunities(false); });
-    }, 0);
-    return () => { active = false; window.clearTimeout(timer); };
-  }, [client, catalogReady, mint, customers, sales, services, concesionario]);
-
-  const prepareRedemptionTransaction = useCallback(async (token: string, idCanjeValue: string, serviceId: number, saleAddress: string, motoAddress: string, kilometrajeActual: string) => {
-    const serviceForCanje = services.find((item) => item.id === serviceId);
+  const prepareRedemptionTransaction = useCallback(async (token: string, idCanjeValue: string) => {
     if (!connectedSigner || !connectedAccountAddress || !selectedCustomerRecord ||
-        !selectedSaleRecord || selectedSaleRecord.address !== saleAddress || selectedSaleRecord.data.moto !== motoAddress || !serviceForCanje || !wallet || !mint) {
+        !selectedSaleRecord || !selectedServiceRecord || !wallet || !mint) {
       throw new Error("No están disponibles los datos necesarios para preparar el canje.");
     }
-    const km = parseMileage(kilometrajeActual);
+    const km = parseMileage(mileage);
     const idCanje = BigInt(idCanjeValue);
     const [programaFidelidad] = await deriveProgramaFidelidadPda(address(concesionario));
     const [catalogoServicios] = await deriveCatalogoServiciosPda(address(concesionario));
@@ -386,7 +317,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
     const [canjeServicio] = await deriveCanjeServicioPda(address(selectedCustomer), idCanje);
     const [kilometrajeMoto] = await deriveKilometrajeMotoPda(address(selectedSaleRecord.data.moto));
     const existing = await client.rpc.getAccountInfo(canjeServicio, { encoding: "base64" }).send();
-    if (existing.value) throw new Error("El identificador de canje ya existe. Cancela la solicitud y genera un nuevo enlace Blink.");
+    if (existing.value) throw new Error("El identificador de canje ya existe. Cancela la solicitud y genera un nuevo QR.");
     const moto = await client.registro.accounts.moto.fetch(address(selectedSaleRecord.data.moto));
     const instruction = await client.registro.instructions.canjearServicio({
       owner: connectedSigner,
@@ -404,7 +335,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
       tokenAccount,
       canjeServicio,
       tokenProgram: TOKEN_2022_PROGRAM_ADDRESS,
-      servicioId: serviceForCanje.id,
+      servicioId: selectedServiceRecord.id,
       kilometrajeActual: km,
       idCanje,
     });
@@ -433,125 +364,85 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
     if (!response.ok) throw new Error(payload.error ?? "No se pudo entregar la transacción al cliente.");
     setSession((current) => current?.token === token ? { ...current, status: "waiting_customer_signature" } : current);
   }, [client, connectedAccountAddress, connectedSigner,
-    selectedCustomerRecord, selectedSaleRecord, services,
-    wallet, mint, concesionario, selectedCustomer]);
+    selectedCustomerRecord, selectedSaleRecord, selectedServiceRecord,
+    wallet, mint, mileage, concesionario, selectedCustomer]);
 
   useEffect(() => {
     if (!session) return;
-    const timer = window.setInterval(() => {
-      const timestamp = Date.now();
-      setNow(timestamp);
-      if (session.expiresAt <= timestamp) {
-        setSession(null);
-        setShowBlinkModal(false);
-        setSessionError("El enlace Blink expiró. Genera uno nuevo para continuar.");
-      }
-    }, 1000);
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
     const poll = window.setInterval(() => {
-      void fetch(`/api/service-redemption/${session.token}`, {
-        cache: "no-store",
-        headers: { "x-owner-verification": session.ownerToken },
-      })
+      void fetch(`/api/service-redemption/${session.token}`, { cache: "no-store" })
         .then(async (response) => {
-          if (!response.ok) throw new Error("La solicitud Blink expiró.");
-          return response.json() as Promise<{
-            status: string;
-            idCanje: string;
-            servicioId: number;
-            puntos: string;
-            cliente: string;
-            walletAddress: string;
-            concesionario: string;
-            mint: string;
-            venta: string;
-            moto: string;
-          }>;
+          if (!response.ok) throw new Error("La solicitud de canje expiró.");
+          return response.json() as Promise<{ status: string; signedTransaction: string | null; idCanje: string; lastValidBlockHeight: string }>;
         })
         .then((data) => {
-          setSession((current) => {
-            if (!current) return current;
-            const currentRank = SESSION_STATUS_RANK[current.status ?? "waiting_customer_ready"] ?? 0;
-            const nextRank = SESSION_STATUS_RANK[data.status] ?? 0;
-            if (nextRank < currentRank) return current;
-            return { ...current, status: data.status };
-          });
-          const currentRank = SESSION_STATUS_RANK[session.status ?? "waiting_customer_ready"] ?? 0;
-          const nextRank = SESSION_STATUS_RANK[data.status] ?? 0;
-          if (data.status === "ready_to_prepare" && nextRank >= currentRank && !preparingRef.current) {
-            setSelectedService(String(data.servicioId));
+          setSession((current) => current ? { ...current, status: data.status } : current);
+          if (data.status === "ready_to_prepare" && !preparingRef.current) {
             preparingRef.current = true;
-            void prepareRedemptionTransaction(session.token, session.idCanje, data.servicioId, data.venta, data.moto, session.kilometrajeActual).catch((error) => {
-              const message = error instanceof Error ? error.message : "No se pudo preparar el enlace Blink.";
-              setSessionError(message);
-              toast.error(message);
+            void prepareRedemptionTransaction(session.token, session.idCanje).catch(async (error) => {
+              const message = error instanceof Error ? error.message : "No se pudo preparar el canje.";
+              setQrError(message); toast.error(message);
+              await fetch(`/api/service-redemption/${session.token}`, { method: "DELETE", cache: "no-store" }).catch(() => undefined);
+              setSession(null);
             }).finally(() => { preparingRef.current = false; });
           }
-
-          // Standard Solana Actions wallets broadcast the transaction themselves.
-          // The dashboard completes the session only after finding the on-chain receipt.
-          if (["waiting_customer_signature", "signed"].includes(data.status) && !sendingRef.current) {
+          if (data.status === "signed" && data.signedTransaction && !sendingRef.current) {
             sendingRef.current = true;
             void (async () => {
               try {
-                const idCanje = BigInt(data.idCanje);
-                const [receiptPda] = await deriveCanjeServicioPda(address(data.cliente), idCanje);
-                const receiptAccount = await client.registro.accounts.canjeServicio.fetch(receiptPda).catch(() => null);
-                if (!receiptAccount) return;
-
-                const receiptData = receiptAccount.data;
-                if (
-                  receiptData.cliente !== data.cliente ||
-                  receiptData.wallet !== data.walletAddress ||
-                  receiptData.concesionario !== data.concesionario ||
-                  receiptData.mint !== data.mint ||
-                  receiptData.idCanje !== idCanje ||
-                  receiptData.servicioId !== data.servicioId ||
-                  receiptData.puntos !== BigInt(data.puntos) ||
-                  receiptData.venta !== data.venta ||
-                  receiptData.moto !== data.moto
-                ) {
-                  throw new Error("El recibo on-chain no coincide con la solicitud Blink.");
+                const currentBlockHeight = await client.rpc.getBlockHeight({ commitment: "confirmed" }).send();
+                if (currentBlockHeight > BigInt(data.lastValidBlockHeight)) {
+                  setSession(null);
+                  throw new Error("La transacción caducó en Solana antes de enviarse. Genera un nuevo QR para continuar.");
                 }
-
-                const signatures = await client.rpc.getSignaturesForAddress(receiptPda, { limit: 1 }).send();
-                const signature = signatures[0]?.signature;
-                if (!signature) return;
-                const completed = await fetch(`/api/service-redemption/${session.token}/complete`, {
-                  method: "POST",
-                  cache: "no-store",
-                  headers: { "x-owner-verification": session.ownerToken },
-                });
-                const completion = await completed.json() as { error?: string };
-                if (!completed.ok) throw new Error(completion.error ?? "No se pudo cerrar la sesión Blink.");
-
+                const signature = await client.rpc.sendTransaction(data.signedTransaction as Base64EncodedWireTransaction, {
+                  encoding: "base64", preflightCommitment: "confirmed", maxRetries: 3n,
+                }).send();
+                let confirmed = false;
+                for (let attempt = 0; attempt < 30; attempt += 1) {
+                  const status = (await client.rpc.getSignatureStatuses([signature]).send()).value[0];
+                  if (status?.err) throw new Error(`Solana rechazó el canje: ${JSON.stringify(status.err)}`);
+                  if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") { confirmed = true; break; }
+                  await new Promise((resolve) => window.setTimeout(resolve, 1500));
+                }
+                if (!confirmed) throw new Error("La transacción fue enviada, pero aún no tiene confirmación. Revisa la firma en Explorer.");
+                const idCanje = BigInt(data.idCanje);
+                const [receiptPda] = await deriveCanjeServicioPda(address(selectedCustomer), idCanje);
+                const receiptAccount = await client.registro.accounts.canjeServicio.fetch(receiptPda).catch(() => null);
+                if (!receiptAccount) throw new Error(`La transacción confirmó, pero no se encontró el recibo esperado. Firma: ${signature}`);
+                const receiptData = receiptAccount.data;
+                if (receiptData.cliente !== selectedCustomer || receiptData.wallet !== wallet ||
+                    receiptData.concesionario !== concesionario || receiptData.mint !== mint ||
+                    receiptData.idCanje !== idCanje || receiptData.servicioId !== selectedServiceRecord?.id ||
+                    receiptData.puntos !== selectedServiceRecord?.puntos ||
+                    receiptData.venta !== selectedSaleRecord?.address ||
+                    receiptData.moto !== selectedSaleRecord?.data.moto) {
+                  throw new Error(`El recibo on-chain no coincide con la intención firmada. Firma: ${signature}`);
+                }
                 setReceipt({ signature, address: receiptPda, points: receiptData.puntos });
-                toast.success("Canje confirmado en Solana y recibo verificado.");
-                setSession(null);
-                setShowCancelConfirm(false);
-                await loadChainData();
-                await loadCustomerBalance();
+                toast.success("Canje registrado en Solana y puntos quemados.");
+                setSession(null); setShowCancelConfirm(false);
+                await loadChainData(); await loadCustomerBalance();
               } catch (error) {
-                const message = error instanceof Error ? error.message : "No se pudo verificar el recibo del canje.";
-                setSessionError(message);
-                toast.error(message);
-              } finally {
-                sendingRef.current = false;
-              }
+                const message = error instanceof Error ? error.message : "No se pudo finalizar el canje.";
+                setQrError(message); toast.error(message);
+              } finally { sendingRef.current = false; }
             })();
           }
         })
-        .catch((error) => toast.error(error instanceof Error ? error.message : "No se pudo consultar el estado del Blink."));
+        .catch((error) => toast.error(error instanceof Error ? error.message : "No se pudo consultar el estado del QR."));
     }, 2000);
     return () => { window.clearInterval(timer); window.clearInterval(poll); };
-  }, [session, client, services, loadChainData, loadCustomerBalance, prepareRedemptionTransaction]);
+  }, [session, client, selectedCustomer, wallet, mint, concesionario, selectedServiceRecord, selectedSaleRecord, loadChainData, loadCustomerBalance, prepareRedemptionTransaction]);
 
   const startRedemption = async () => {
-    if (cluster === "localnet") { toast.error("Los enlaces Blink requieren una red pública accesible desde el dispositivo del cliente."); return; }
+    if (cluster === "localnet") { toast.error("El canje por QR requiere una red pública accesible desde el teléfono."); return; }
     if (!connectedSigner || !connectedAccountAddress) { toast.error("Conecta la wallet propietaria del concesionario."); return; }
     if (!catalogReady || !selectedCustomerRecord || !selectedSaleRecord || !activeSaleDetails || !selectedServiceRecord || !wallet || balance === null || !mint) {
-      toast.error("Selecciona un cliente con moto, catálogo cargado y wallet vinculada."); return;
+      toast.error("Selecciona un cliente con venta, moto, servicio y wallet vinculada."); return;
     }
-    if (balance <= 0n) { toast.error("El cliente no tiene puntos disponibles."); return; }
+    if (selectedServiceRecord.puntos > balance) { toast.error("El cliente no tiene puntos suficientes."); return; }
     let km: bigint;
     try {
       km = parseMileage(mileage);
@@ -564,55 +455,53 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
       nowSeconds <= activeSaleDetails.garantia.fechaVencimiento && km <= activeSaleDetails.garantia.kilometrajeMaximo;
     if (warrantyCovered) { toast.error("Este servicio aún está cubierto por la garantía. No se deben consumir puntos."); return; }
 
-    setBusy(true); setSessionError(null); setShowBlinkModal(true); preparingRef.current = false;
+    setBusy(true); setQrError(null); setShowQrModal(true); preparingRef.current = false;
     try {
-      const baseIdCanje = BigInt(Date.now());
-      const candidateIds = Array.from({ length: 5 }, (_, index) => baseIdCanje + BigInt(index));
-      const candidatePdas = await Promise.all(
-        candidateIds.map((candidate) => deriveCanjeServicioPda(address(selectedCustomer), candidate)),
-      );
-      const receipts = await client.rpc
-        .getMultipleAccounts(candidatePdas.map(([pda]) => pda), { encoding: "base64" })
-        .send();
-      const freeIndex = receipts.value.findIndex((account) => !account);
-      if (freeIndex === -1) throw new Error("No se pudo generar un identificador de canje único. Inténtalo nuevamente.");
-      const idCanje = candidateIds[freeIndex];
+      let idCanje = BigInt(Date.now());
+      let canjeServicio = await deriveCanjeServicioPda(address(selectedCustomer), idCanje);
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        const existing = await client.rpc.getAccountInfo(canjeServicio[0], { encoding: "base64" }).send();
+        if (!existing.value) break;
+        idCanje += 1n; canjeServicio = await deriveCanjeServicioPda(address(selectedCustomer), idCanje);
+      }
+      const receiptExists = await client.rpc.getAccountInfo(canjeServicio[0], { encoding: "base64" }).send();
+      if (receiptExists.value) throw new Error("No se pudo generar un identificador de canje único. Inténtalo nuevamente.");
       const response = await fetch("/api/service-redemption", {
         method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
         body: JSON.stringify({
           owner: connectedAccountAddress, concesionario, cliente: selectedCustomer,
-          venta: selectedSaleRecord.address, moto: selectedSaleRecord.data.moto,
           clienteNombre: selectedCustomerRecord.data.nombreCliente,
           clienteCedula: String(selectedCustomerRecord.data.cedulaCliente),
           walletAddress: wallet, mint, servicioId: selectedServiceRecord.id,
           servicioNombre: selectedServiceRecord.nombre, puntos: selectedServiceRecord.puntos.toString(),
-          catalogServices: services.map((service) => ({ id: service.id, nombre: service.nombre, descripcion: service.descripcion, puntos: service.puntos.toString() })),
           kilometrajeActual: km.toString(), idCanje: idCanje.toString(), cluster,
         }),
       });
-      const payload = await response.json() as { token?: string; ownerToken?: string; error?: string; expiresAt?: number; status?: string };
-      if (!response.ok || !payload.token || !payload.ownerToken) throw new Error(payload.error ?? "No se pudo crear el enlace Blink.");
+      const payload = await response.json() as { token?: string; error?: string; expiresAt?: number; status?: string };
+      if (!response.ok || !payload.token) throw new Error(payload.error ?? "No se pudo crear el QR de canje.");
       const publicUrl = (process.env.NEXT_PUBLIC_APP_URL || window.location.origin).replace(/\/+$/, "");
       setSession({
-        token: payload.token, ownerToken: payload.ownerToken, url: `${publicUrl}/blink/${payload.token}`,
-        expiresAt: payload.expiresAt ?? Date.now() + 1_800_000, idCanje: idCanje.toString(),
-        kilometrajeActual: km.toString(), status: payload.status ?? "waiting_customer_ready",
+        token: payload.token, url: `${publicUrl}/canjear-servicio/${payload.token}`,
+        expiresAt: payload.expiresAt ?? Date.now() + 300_000, idCanje: idCanje.toString(),
+        status: payload.status ?? "waiting_customer_ready",
       });
       setReceipt(null);
     } catch (error) {
       console.error("Service redemption preparation:", error);
       const message = error instanceof Error ? error.message : "No se pudo preparar el canje.";
-      setSessionError(message); toast.error(message);
+      setQrError(message); toast.error(message);
     } finally { setBusy(false); }
   };
+
+  const remaining = session ? Math.max(0, Math.ceil((session.expiresAt - now) / 1000)) : 0;
 
   return (
     <section className="mt-5 rounded-xl border border-[#e9ebee] bg-white p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-[9px] font-bold tracking-[0.16em] text-[#e60012]">TOKEN-2022 · POSVENTA</p>
-          <h3 className="mt-2 text-[14px] font-bold text-[#252a30]">Oportunidades de fidelización</h3>
-          <p className="mt-1 text-[10px] text-[#858d96]">{nombreConcesionario} · Clientes con puntos disponibles y motos registradas fuera de garantía. Comparte un enlace Blink para que el cliente elija del catálogo.</p>
+          <h3 className="mt-2 text-[14px] font-bold text-[#252a30]">Canje de puntos por servicios</h3>
+          <p className="mt-1 text-[10px] text-[#858d96]">{nombreConcesionario} · Los datos se consultan desde Solana. El QR solo transporta la solicitud temporal de firma.</p>
         </div>
         <button type="button" onClick={() => void loadChainData()} disabled={loading || busy} className="rounded-lg border border-[#e2e5e8] px-3 py-2 text-[10px] font-semibold text-[#424950] disabled:opacity-50">Actualizar blockchain</button>
       </div>
@@ -620,39 +509,30 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
       {!loading && !catalogReady && <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[10px] leading-relaxed text-amber-900">El programa Token-2022 existe, pero todavía no se ha inicializado el catálogo de servicios de este concesionario. Inicialízalo en la sección <strong>Catálogo de servicios</strong> y luego pulsa <strong>Actualizar blockchain</strong> aquí.</div>}
 
       {loading ? <p className="mt-4 text-xs text-[#68717b]">Consultando clientes, ventas y configuración en Solana…</p> : (
-        <>
-        <section className="mt-4 rounded-xl border border-[#e9ebee] p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h4 className="text-xs font-bold text-[#252a30]">Clientes y motos elegibles</h4>
-              <p className="mt-1 text-[10px] text-[#858d96]">Solo aparecen clientes con wallet vinculada, puntos disponibles y motos fuera de garantía.</p>
-            </div>
-            <span className="rounded-full bg-[#f3fbf6] px-3 py-1 text-[10px] font-bold text-[#168354]">{opportunities.length} elegibles</span>
-          </div>
-          {loadingOpportunities ? <p className="mt-3 text-[10px] text-[#68717b]">Evaluando wallets, saldos, kilometraje y garantías en Solana…</p> :
-            opportunities.length === 0 ? <p className="mt-3 rounded-lg bg-[#fafbfc] p-3 text-[10px] text-[#68717b]">No hay oportunidades disponibles. Comprueba que los clientes tengan wallet vinculada y puntos, que las motos estén fuera de garantía y que exista un catálogo activo.</p> :
-            <div className="mt-3 space-y-2">
-              {opportunities.map((item) => (
-                <div key={item.saleAddress} className={`rounded-lg border p-3 ${selectedSale === item.saleAddress ? "border-[#e60012] bg-[#fffafa]" : "border-[#e9ebee]"}`}>
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#252a30]">{item.customerName}</p>
-                      <p className="mt-1 text-[10px] text-[#68717b]">{item.model} · {shortAddress(item.motoAddress)}</p>
-                      <p className="mt-1 text-[10px] text-[#68717b]">{item.mileage.toLocaleString("es-VE")} km · Garantía no activa</p>
-                      <p className="mt-1 text-[10px] font-bold text-[#168354]">{item.balance.toLocaleString("es-VE")} puntos disponibles</p>
-                    </div>
-                    <button type="button" disabled={Boolean(session)} onClick={() => { setSelectedCustomer(item.customerAddress); setSelectedSale(item.saleAddress); setMileage(item.mileage.toString()); setSaleDetails(null); setReceipt(null); }} className="shrink-0 rounded-lg border border-[#e2e5e8] px-3 py-2 text-[10px] font-bold text-[#424950] hover:border-[#e60012]">{selectedSale === item.saleAddress ? "Seleccionada" : "Seleccionar"}</button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          }
-        </section>
-        {selectedSaleRecord && <label className="mt-3 block text-[10px] font-semibold text-[#68717b]">Kilometraje al generar el enlace
-          <input inputMode="numeric" value={mileage} onChange={(event) => setMileage(event.target.value.replace(/[^0-9]/g, ""))} disabled={Boolean(session)} placeholder="Ej. 12500" className="mt-1 w-full rounded-lg border border-[#e2e5e8] p-3 text-xs text-[#252a30] disabled:cursor-not-allowed disabled:bg-[#f7f8fa]" />
-          <span className="mt-1 block text-[9px] font-normal text-[#858d96]">Se precarga la última lectura registrada. El concesionario declara la lectura al recibir la moto; el sistema no verifica físicamente el odómetro.</span>
-        </label>}
-        </>
+        <div className="mt-4 grid gap-3 md:grid-cols-2">
+          <label className="text-[10px] font-semibold text-[#68717b]">Cliente registrado en el concesionario
+            <select value={selectedCustomer} onChange={(event) => { setSelectedCustomer(event.target.value); setSelectedSale(""); setSaleDetails(null); setMileage(""); setReceipt(null); }} className="mt-1 w-full rounded-lg border border-[#e2e5e8] bg-white p-3 text-xs text-[#252a30]">
+              <option value="">Selecciona un cliente</option>
+              {customers.filter((customer) => sales.some((sale) => sale.data.cliente === customer.address)).map((customer) => <option key={customer.address} value={customer.address}>{customer.data.nombreCliente} · C.I. {customer.data.cedulaCliente}</option>)}
+            </select>
+          </label>
+          <label className="text-[10px] font-semibold text-[#68717b]">Moto vendida (venta asociada)
+            <select value={selectedSale} onChange={(event) => { setSelectedSale(event.target.value); setSaleDetails(null); setMileage(""); }} disabled={!customerSales.length} className="mt-1 w-full rounded-lg border border-[#e2e5e8] bg-white p-3 text-xs text-[#252a30]">
+              <option value="">Selecciona una venta</option>
+              {customerSales.map((sale) => <option key={sale.address} value={sale.address}>Moto {shortAddress(sale.data.moto)} · {new Date(Number(sale.data.fechaVenta) * 1000).toLocaleDateString("es-VE")}</option>)}
+            </select>
+          </label>
+          <label className="text-[10px] font-semibold text-[#68717b]">Servicio fuera de garantía
+            <select value={selectedService} onChange={(event) => setSelectedService(event.target.value)} className="mt-1 w-full rounded-lg border border-[#e2e5e8] bg-white p-3 text-xs text-[#252a30]">
+              <option value="">Selecciona un servicio</option>
+              {services.map((service) => <option key={service.id} value={service.id}>{service.nombre} · {service.puntos.toString()} puntos</option>)}
+            </select>
+          </label>
+          <label className="text-[10px] font-semibold text-[#68717b]">Kilometraje actual
+            <input inputMode="numeric" value={mileage} onChange={(event) => setMileage(event.target.value.replace(/[^0-9]/g, ""))} placeholder="Ej. 12500" className="mt-1 w-full rounded-lg border border-[#e2e5e8] p-3 text-xs text-[#252a30]" />
+            <span className="mt-1 block text-[9px] font-normal text-[#858d96]">{activeSaleDetails ? "Se precarga el último kilometraje conocido. No puedes introducir un valor inferior." : "Selecciona una venta para consultar el kilometraje de la moto."}</span>
+          </label>
+        </div>
       )}
 
       {selectedCustomerRecord && <div className="mt-4 rounded-lg bg-[#f7f8fa] p-3 text-xs">
@@ -660,7 +540,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
         <div className="mt-2 flex flex-wrap justify-between gap-2"><span className="text-[#68717b]">Saldo Token-2022</span><strong className="text-[#252a30]">{balance === null ? "—" : balance.toLocaleString("es-VE") + " puntos"}</strong></div>
         {activeSaleDetails && (
           <>
-            <div className="mt-2 flex flex-wrap justify-between gap-2"><span className="text-[#68717b]">Moto / garantía</span><strong className="text-[#252a30]">{activeSaleDetails.modelo} · {effectiveWarrantyActive ? "Activa" : "No activa"}</strong></div>
+            <div className="mt-2 flex flex-wrap justify-between gap-2"><span className="text-[#68717b]">Moto / garantía</span><strong className="text-[#252a30]">{activeSaleDetails.modelo} · {activeSaleDetails.garantia.estado === EstadoGarantia.Activa ? "Activa" : "No activa"}</strong></div>
             <div className="mt-2 flex flex-wrap justify-between gap-2"><span className="text-[#68717b]">Último kilometraje registrado</span><strong className="text-[#252a30]">{activeSaleDetails.kilometrajeActual.toLocaleString("es-VE")} km</strong></div>
           </>
         )}
@@ -701,26 +581,20 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
         </section>
       )}
 
-      
+      {selectedServiceRecord && <p className="mt-3 text-[10px] text-[#68717b]">El canje quemará {selectedServiceRecord.puntos.toLocaleString("es-VE")} puntos del mint {shortAddress(mint)}. La garantía cubierta no consume puntos; Solana vuelve a validar todas las cuentas y condiciones al ejecutar.</p>}
 
-      <button type="button" onClick={() => void startRedemption()} disabled={!catalogReady || busy || loading || checking || !selectedCustomer || !selectedSale || !selectedService || !wallet || balance === null || balance <= 0n || !activeSaleDetails || !mileage || Boolean(session)} className="mt-4 w-full rounded-lg bg-[#e60012] px-4 py-3 text-[11px] font-bold text-white hover:bg-[#c90010] disabled:cursor-not-allowed disabled:opacity-50">{busy ? "Generando enlace…" : "Generar enlace Blink para el cliente"}</button>
+      <button type="button" onClick={() => void startRedemption()} disabled={!catalogReady || busy || loading || checking || !selectedCustomer || !selectedSale || !selectedService || !wallet || balance === null || !activeSaleDetails || !mileage || Boolean(session)} className="mt-4 w-full rounded-lg bg-[#e60012] px-4 py-3 text-[11px] font-bold text-white hover:bg-[#c90010] disabled:cursor-not-allowed disabled:opacity-50">{busy ? "Preparando canje…" : "Generar QR para autorizar el canje"}</button>
 
-      {showBlinkModal && (
+      {showQrModal && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto overscroll-contain bg-[#171b20]/55 p-4 backdrop-blur-md">
-          <section role="dialog" aria-modal="true" aria-labelledby="service-redemption-link-title" className="my-auto max-h-[92vh] w-full max-w-2xl touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-[#e9ebee] bg-white shadow-2xl">
+          <section role="dialog" aria-modal="true" aria-labelledby="service-redemption-qr-title" className="my-auto max-h-[92vh] w-full max-w-2xl touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-[#e9ebee] bg-white shadow-2xl">
             <div className="flex items-start justify-between border-b border-[#eff0f2] px-5 py-4 sm:px-6">
               <div>
                 <p className="text-[9px] font-bold tracking-[0.16em] text-[#e60012]">FIDELIZACIÓN · TOKEN-2022</p>
-                <h2 id="service-redemption-link-title" className="mt-1 text-[17px] font-bold text-[#252a30]">Compartir enlace Blink</h2>
-                <p className="mt-1 text-[10px] text-[#858d96]">{selectedCustomerRecord?.data.nombreCliente ?? "Cliente"} · Catálogo de servicios del concesionario</p>
+                <h2 id="service-redemption-qr-title" className="mt-1 text-[17px] font-bold text-[#252a30]">Autorizar canje de puntos</h2>
+                <p className="mt-1 text-[10px] text-[#858d96]">{selectedCustomerRecord?.data.nombreCliente ?? "Cliente"} · {selectedServiceRecord?.nombre ?? "Servicio"}</p>
               </div>
-              <button type="button" onClick={() => {
-                if (receipt || ["waiting_customer_signature", "signed"].includes(session?.status ?? "")) {
-                  setShowBlinkModal(false);
-                  return;
-                }
-                setShowCancelConfirm(true);
-              }} aria-label="Cerrar solicitud de canje" className="rounded-lg border border-[#e2e5e8] px-3 py-1.5 text-[12px] text-[#68717b] hover:bg-[#f7f8fa]">✕</button>
+              <button type="button" onClick={() => receipt ? setShowQrModal(false) : setShowCancelConfirm(true)} aria-label="Cerrar solicitud de canje" className="rounded-lg border border-[#e2e5e8] px-3 py-1.5 text-[12px] text-[#68717b] hover:bg-[#f7f8fa]">✕</button>
             </div>
             {receipt ? (
               <div className="p-8 text-center">
@@ -736,38 +610,35 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
                   <p className="mt-1 text-[10px] text-[#68717b]">{receipt.points.toLocaleString("es-VE")} puntos quemados · {selectedCustomerRecord?.data.nombreCliente ?? "Cliente"}</p>
                   <p className="mt-3 break-all font-mono text-[9px] text-[#68717b]">Recibo: {receipt.address}</p>
                 </div>
-                {receipt.signature && <a className="mt-4 inline-block break-all text-[10px] font-semibold text-[#168354] underline" href={`https://explorer.solana.com/tx/${receipt.signature}?cluster=${cluster === "mainnet" ? "mainnet-beta" : cluster}`} target="_blank" rel="noopener noreferrer">Ver transacción en Solana Explorer ↗</a>}
+                <a className="mt-4 inline-block break-all text-[10px] font-semibold text-[#168354] underline" href={`https://explorer.solana.com/tx/${receipt.signature}?cluster=${cluster === "mainnet" ? "mainnet-beta" : cluster}`} target="_blank" rel="noopener noreferrer">Ver transacción en Solana Explorer ↗</a>
                 <p className="mt-4 text-[10px] text-[#68717b]">El proceso finalizó. Ya puedes cerrar esta ventana.</p>
-                <button type="button" onClick={() => setShowBlinkModal(false)} className="mt-5 rounded-lg bg-[#252a30] px-5 py-2.5 text-[10px] font-semibold text-white">Cerrar ventana</button>
+                <button type="button" onClick={() => setShowQrModal(false)} className="mt-5 rounded-lg bg-[#252a30] px-5 py-2.5 text-[10px] font-semibold text-white">Cerrar ventana</button>
               </div>
             ) : !session ? (
               <div className="p-8 text-center">
                 <div className="mx-auto h-9 w-9 animate-spin rounded-full border-2 border-[#f2c6ca] border-t-[#e60012]" />
                 <p className="mt-4 text-[12px] font-semibold text-[#252a30]">{busy ? "Preparando solicitud segura…" : "No se pudo preparar la solicitud"}</p>
-                {sessionError && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-[10px] text-red-700">{sessionError}</p>}
-                {sessionError && <button type="button" onClick={() => { setShowBlinkModal(false); setSessionError(null); }} className="mt-4 rounded-lg border border-[#e2e5e8] px-4 py-2 text-[10px] font-semibold text-[#424950]">Cerrar</button>}
+                {qrError && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-[10px] text-red-700">{qrError}</p>}
+                {qrError && <button type="button" onClick={() => { setShowQrModal(false); setQrError(null); }} className="mt-4 rounded-lg border border-[#e2e5e8] px-4 py-2 text-[10px] font-semibold text-[#424950]">Cerrar</button>}
               </div>
             ) : (
               <div className="grid gap-6 p-5 sm:grid-cols-[190px_1fr] sm:p-6">
                 <div className="flex flex-col items-center">
-                  <div className="w-full rounded-xl border border-[#e9ebee] bg-[#fafbfc] p-4 text-center">
-                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-white text-[#e60012] shadow-sm"><span className="text-2xl">↗</span></div>
-                    <p className="mt-3 text-[10px] font-bold text-[#252a30]">Enlace Blink listo para compartir</p>
-                    <p className="mt-2 break-all text-[9px] text-[#68717b]">{session.url}</p>
-                    <button type="button" onClick={() => { void navigator.clipboard.writeText(session.url).then(() => toast.success("Enlace Blink copiado."), () => toast.error("No se pudo copiar el enlace.")); }} className="mt-3 w-full rounded-lg bg-[#e60012] px-3 py-2.5 text-[10px] font-bold text-white">Copiar enlace</button>
-                    <a href={session.url} target="_blank" rel="noreferrer" className="mt-2 inline-block text-[10px] font-semibold text-[#d90011] underline">Abrir Blink ↗</a>
-                  </div>
+                  <div className="rounded-xl border border-[#e9ebee] bg-white p-3 shadow-sm"><QRCodeSVG value={session.url} size={164} level="M" includeMargin /></div>
+                  <p className="mt-3 text-center text-[10px] font-bold text-[#252a30]">Escanea con la wallet del cliente</p>
+                  <a href={session.url} target="_blank" rel="noreferrer" className="mt-1 break-all text-center text-[9px] text-[#d90011] underline">{session.url}</a>
+                  <p className={`mt-3 text-[11px] font-bold tabular-nums ${remaining <= 30 ? "text-red-600" : "text-[#68717b]"}`}>Tiempo de sesión: {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}</p>
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[11px] leading-relaxed text-[#737b84]">El cliente abre el enlace, verifica la wallet vinculada, elige un servicio del catálogo y firma. La wallet transmite la transacción; el concesionario supervisa y verifica el recibo directamente en Solana.</p>
+                  <p className="text-[11px] leading-relaxed text-[#737b84]">El cliente escanea el QR, conecta la wallet vinculada y autoriza la quema. El concesionario enviará la transacción y verificará el recibo directamente en Solana.</p>
                   <div className="mt-4 space-y-3">
                     <div className="rounded-lg border border-[#ccebd9] bg-[#f3fbf6] p-3">
                       <p className="text-[9px] font-bold tracking-wider text-[#168354]">1 · SOLICITUD DE CANJE</p>
-                      <p className="mt-1 text-[10px] font-semibold text-[#424950]">El cliente elegirá el servicio y los puntos que desea canjear desde el catálogo.</p>
+                      <p className="mt-1 text-[10px] font-semibold text-[#424950]">Servicio: {selectedServiceRecord?.nombre} · {selectedServiceRecord?.puntos.toLocaleString("es-VE")} puntos.</p>
                     </div>
                     <div className={`rounded-lg border p-3 ${session.status === "signed" ? "border-[#ccebd9] bg-[#f3fbf6]" : "border-[#e9ebee] bg-[#fafbfc]"}`}>
                       <p className="text-[9px] font-bold tracking-wider text-[#9299a1]">2 · FIRMA DEL CLIENTE</p>
-                      <p className="mt-1 text-[10px] font-semibold text-[#424950]">{session.status === "signed" ? "Firma recibida correctamente." : session.status === "waiting_customer_signature" ? "Transacción nueva preparada. Esperando la firma del cliente…" : session.status === "ready_to_prepare" ? "Wallet del cliente detectada. Preparando transacción nueva…" : "Esperando que el cliente abra el enlace y conecte su wallet…"}</p>
+                      <p className="mt-1 text-[10px] font-semibold text-[#424950]">{session.status === "signed" ? "Firma recibida correctamente." : session.status === "waiting_customer_signature" ? "Transacción nueva preparada. Esperando la firma del cliente…" : session.status === "ready_to_prepare" ? "Wallet del cliente detectada. Preparando transacción nueva…" : "Esperando que el cliente escanee y conecte su wallet…"}</p>
                     </div>
                     <div className={`rounded-lg border p-3 ${receipt ? "border-[#ccebd9] bg-[#f3fbf6]" : "border-[#e9ebee] bg-[#fafbfc]"}`}>
                       <p className="text-[9px] font-bold tracking-wider text-[#9299a1]">3 · CONFIRMACIÓN EN SOLANA</p>
@@ -775,10 +646,10 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
                     </div>
                   </div>
                   <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[10px] leading-relaxed text-amber-900">
-                    La transacción se prepara únicamente después de que el cliente selecciona un servicio y verifica su wallet. Así, el blockhash comienza a contar justo antes de solicitar la firma.
+                    La transacción se prepara únicamente después de que el cliente escanea el QR y conecta la wallet vinculada. Así, el blockhash comienza a contar justo antes de solicitar la firma.
                   </div>
-                  {receipt && <button type="button" onClick={() => setShowBlinkModal(false)} className="mt-4 rounded-lg bg-[#252a30] px-4 py-2.5 text-[10px] font-semibold text-white">Cerrar ventana</button>}
-                  {!receipt && <button type="button" onClick={() => setShowCancelConfirm(true)} disabled={session.status === "waiting_customer_signature" || session.status === "signed"} className="mt-4 inline-flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-[10px] font-bold text-red-700 shadow-sm transition hover:border-red-300 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50">Cancelar proceso y cerrar</button>}
+                  {receipt && <button type="button" onClick={() => setShowQrModal(false)} className="mt-4 rounded-lg bg-[#252a30] px-4 py-2.5 text-[10px] font-semibold text-white">Cerrar ventana</button>}
+                  {!receipt && <button type="button" onClick={() => setShowCancelConfirm(true)} disabled={session.status === "signed"} className="mt-4 inline-flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-[10px] font-bold text-red-700 shadow-sm transition hover:border-red-300 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50">Cancelar proceso y cerrar</button>}
                 </div>
               </div>
             )}
@@ -791,18 +662,18 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
                   <h3 id="cancel-service-redemption-title" className="mt-1 text-[16px] font-bold text-[#252a30]">¿Cancelar el canje?</h3>
                 </div>
                 <div className="space-y-3 p-5">
-                  <p className="text-[11px] leading-relaxed text-[#535c66]">Se cerrará esta solicitud y el enlace dejará de estar disponible. Una vez entregada la transacción a la wallet del cliente, ya no puede cancelarse desde el dashboard.</p>
+                  <p className="text-[11px] leading-relaxed text-[#535c66]">Se cerrará esta solicitud y el QR dejará de estar disponible. No se quemarán puntos si el cliente todavía no ha firmado.</p>
                   <div className="flex justify-end gap-2">
                     <button type="button" onClick={() => setShowCancelConfirm(false)} className="rounded-lg border border-[#e2e5e8] px-4 py-2.5 text-[10px] font-semibold text-[#424950]">Volver</button>
                     <button type="button" onClick={() => { void (async () => {
                       try {
                         if (session) {
-                          const response = await fetch(`/api/service-redemption/${session.token}`, { method: "DELETE", cache: "no-store", headers: { "x-owner-verification": session.ownerToken } });
+                          const response = await fetch(`/api/service-redemption/${session.token}`, { method: "DELETE", cache: "no-store" });
                           const payload = await response.json() as { error?: string };
-                          if (!response.ok) throw new Error(payload.error ?? "No se pudo cancelar el enlace.");
+                          if (!response.ok) throw new Error(payload.error ?? "No se pudo cancelar el QR.");
                         }
-                        setSession(null); setShowCancelConfirm(false); setShowBlinkModal(false); setSessionError(null);
-                      } catch (error) { toast.error(error instanceof Error ? error.message : "No se pudo cancelar el enlace Blink."); }
+                        setSession(null); setShowCancelConfirm(false); setShowQrModal(false); setQrError(null);
+                      } catch (error) { toast.error(error instanceof Error ? error.message : "No se pudo cancelar la solicitud."); }
                     })(); }} className="rounded-lg bg-red-600 px-4 py-2.5 text-[10px] font-bold text-white hover:bg-red-700">Sí, cancelar solicitud</button>
                   </div>
                 </div>

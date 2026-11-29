@@ -66,7 +66,7 @@ export function BlinkTrustClient({ token }: { token: string }) {
 
   useEffect(() => {
     let active = true;
-    void fetch(`/api/actions/service-redemption/${token}`, { cache: "no-store" })
+    void fetch(`/api/actions/blink-redemption/${token}`, { cache: "no-store" })
       .then(async (response) => {
         const payload = await response.json() as PublicData & { error?: string };
         if (!response.ok) throw new Error(payload.error ?? "No se pudo verificar la solicitud.");
@@ -90,7 +90,7 @@ export function BlinkTrustClient({ token }: { token: string }) {
     let active = true;
     const refresh = async () => {
       try {
-        const response = await fetch(`/api/actions/service-redemption/${token}`, { cache: "no-store" });
+        const response = await fetch(`/api/actions/blink-redemption/${token}`, { cache: "no-store" });
         const payload = await response.json() as PublicData & { error?: string };
         if (response.ok && active) setData(payload);
       } catch {
@@ -117,7 +117,7 @@ export function BlinkTrustClient({ token }: { token: string }) {
     void (async () => {
       try {
         const challengeResponse = await fetch(
-          `/api/actions/service-redemption/${token}/verify/challenge`,
+          `/api/actions/blink-redemption/${token}/verify/challenge`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -136,7 +136,7 @@ export function BlinkTrustClient({ token }: { token: string }) {
         if (!signature) throw new Error("La wallet no devolvió la firma de verificación.");
 
         const verifyResponse = await fetch(
-          `/api/actions/service-redemption/${token}/verify`,
+          `/api/actions/blink-redemption/${token}/verify`,
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -179,7 +179,7 @@ export function BlinkTrustClient({ token }: { token: string }) {
     setSelectingServiceId(serviceId);
     setError(null);
     try {
-      const response = await fetch(`/api/service-redemption/${token}/select`, {
+      const response = await fetch(`/api/blink-redemption/${token}/select`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-wallet-verification": accessToken },
         cache: "no-store",
@@ -206,7 +206,7 @@ export function BlinkTrustClient({ token }: { token: string }) {
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const hasVerifiedWallet = Boolean(connectedAddress && verifiedWalletAddress === connectedAddress && accessToken && trust);
   const actionUrl = origin && hasVerifiedWallet && accessToken
-    ? `${origin}/api/actions/service-redemption/${token}?proof=${accessToken}`
+    ? `${origin}/api/actions/blink-redemption/${token}?proof=${accessToken}`
     : "";
   const blinkUrl = actionUrl ? `https://dial.to/?action=solana-action:${encodeURIComponent(actionUrl)}` : "#";
 
@@ -309,7 +309,7 @@ export function BlinkTrustClient({ token }: { token: string }) {
               </a>
             )}
             {selectedServiceId !== null && (
-              <a href={`/canjear-servicio/${token}`} target="_blank" rel="noreferrer" className="mt-2 flex w-full items-center justify-center rounded-lg border border-[#e2e5e8] px-4 py-3 text-xs font-bold text-[#424950] hover:bg-[#f7f8fa]">Firmar en esta página</a>
+              <a href={`/firmar-blink/${token}`} target="_blank" rel="noreferrer" className="mt-2 flex w-full items-center justify-center rounded-lg border border-[#e2e5e8] px-4 py-3 text-xs font-bold text-[#424950] hover:bg-[#f7f8fa]">Firmar en esta página</a>
             )}
           </>
         ) : (

@@ -3,7 +3,7 @@ import {
   getServiceRedemptionSession,
   updateServiceRedemptionSession,
   isServiceRedemptionOwnerTokenValid,
-} from "../../../../lib/service-redemption-store";
+} from "../../../../lib/blink-redemption-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
