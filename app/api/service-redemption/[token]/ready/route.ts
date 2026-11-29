@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getServiceRedemptionSession, updateServiceRedemptionSession } from "../../../../lib/service-redemption-store";
+import { getServiceRedemptionSession, updateServiceRedemptionSession, isServiceRedemptionAccessTokenValid } from "../../../../lib/service-redemption-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,6 +10,10 @@ export async function POST(request: Request, context: { params: Promise<{ token:
     const body = await request.json() as { walletAddress?: unknown };
     const session = await getServiceRedemptionSession(token);
     if (!session) return NextResponse.json({ error: "La solicitud expiró." }, { status: 404 });
+    const accessToken = request.headers.get("x-wallet-verification");
+    if (!(await isServiceRedemptionAccessTokenValid(token, session.walletAddress, accessToken))) {
+      return NextResponse.json({ error: "Verifica la propiedad de la wallet antes de continuar." }, { status: 403 });
+    }
     if (body.walletAddress !== session.walletAddress) {
       return NextResponse.json({ error: "La wallet conectada no corresponde al cliente de esta solicitud." }, { status: 403 });
     }
