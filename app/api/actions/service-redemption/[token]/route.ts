@@ -7,6 +7,7 @@ import {
 import { getServiceRedemptionSession, consumeServiceRedemptionAccessToken } from "../../../../lib/service-redemption-store";
 import { createAppClient } from "../../../../lib/solana-client";
 import { validateRedemptionIntentOnChain } from "../../../../lib/service-redemption-chain-validation";
+import { deriveToken2022Ata } from "../../../../lib/moto-ledger/pdas";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -106,7 +107,17 @@ export async function POST(
     }
 
     const chain = createAppClient(session.cluster);
-    await validateRedemptionIntentOnChain(chain, session);
+    const validated = await validateRedemptionIntentOnChain(chain, session);
+    const [tokenAccount] = await deriveToken2022Ata(address(validated.wallet), address(validated.mint));
+    const tokenAccountInfo = await chain.rpc.getAccountInfo(tokenAccount, { encoding: "base64" }).send();
+    let pointsBalance = 0n;
+    if (tokenAccountInfo.value) {
+      const tokenBalance = await chain.rpc.getTokenAccountBalance(tokenAccount).send();
+      pointsBalance = BigInt(tokenBalance.value.amount);
+    }
+    if (pointsBalance < BigInt(session.puntos)) {
+      return json({ error: "El saldo de puntos cambió y ya no alcanza para este servicio." }, 409);
+    }
 
     const transaction = getTransactionDecoder().decode(
       getBase64Encoder().encode(session.transaction),
