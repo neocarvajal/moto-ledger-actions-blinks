@@ -55,7 +55,6 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
   const sessionExpiresAt = session?.expiresAt;
   const sessionWalletAddress = session?.walletAddress;
   const connectedWalletAddress = connected?.account.address;
-  const connectedSigner = connected?.signer;
 
   const loadSession = useCallback(async () => {
     const response = await fetch(`/api/service-redemption/${token}`, {
@@ -92,7 +91,6 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
     if (
       !session?.walletRequired ||
       !connectedWalletAddress ||
-      !connectedSigner ||
       verificationRef.current === connectedWalletAddress
     ) return;
 
@@ -117,17 +115,9 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
           throw new Error(challenge.error ?? "Esta wallet no está vinculada al cliente de la solicitud.");
         }
 
-        const messageSigner = connectedSigner as unknown as {
-          signMessages?: (messages: readonly Uint8Array[]) => Promise<readonly Uint8Array[]>;
-        };
-        if (!messageSigner.signMessages) {
-          throw new Error("Esta wallet no permite firmar mensajes para verificar su identidad.");
-        }
-
-        const signatures = await messageSigner.signMessages([
+        const signature = await client.wallet.signMessage(
           new TextEncoder().encode(challenge.message),
-        ]);
-        const signature = signatures[0];
+        );
         if (!signature) throw new Error("La wallet no devolvió la firma de verificación.");
         let binary = "";
         for (const byte of signature) binary += String.fromCharCode(byte);
@@ -169,7 +159,7 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
     })();
 
     return () => { active = false; };
-  }, [session?.walletRequired, connectedWalletAddress, connectedSigner, token]);
+  }, [session?.walletRequired, connectedWalletAddress, token, client]);
 
   useEffect(() => {
     if (
