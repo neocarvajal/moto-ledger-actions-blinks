@@ -33,6 +33,7 @@ import { ServicesManagement } from "./services-management";
 import { SettingsManagement } from "./settings-management";
 import { LoyaltyManagement } from "./loyalty-management";
 import { RecognitionManagement } from "./recognition-management";
+import { ServiceRedemptionManagement } from "./service-redemption-management";
 
 type DealershipRecord = { address: string; data: Concesionario };
 
@@ -522,6 +523,16 @@ export function DealershipWorkspace({
             onRegistered={async () => {
               await refreshDealership(dealership.address);
             }}
+          />
+        </div>
+      )}
+
+      {dealership && activeModule === "redemptions" && (
+        <div className="xl:col-span-2">
+          <ServiceRedemptionManagement
+            key={`${dealership.address}:${activeModule}`}
+            concesionario={dealership.address}
+            nombreConcesionario={dealership.data.nombreConcesionario}
           />
         </div>
       )}
