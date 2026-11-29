@@ -34,7 +34,7 @@ export async function OPTIONS() {
 }
 
 export async function GET(
-  request: Request,
+  _request: Request,
   context: { params: Promise<{ token: string }> },
 ) {
   try {
@@ -44,54 +44,24 @@ export async function GET(
       return json({ error: "Este canje no está disponible." }, 404);
     }
 
-    const chain = createAppClient(session.cluster);
-    const { service } = await validateRedemptionIntentOnChain(chain, session);
-    const dealer = await chain.registro.accounts.concesionario.fetch(address(session.concesionario));
-
-    const endpoint = new URL(request.url);
-    endpoint.search = "";
-    const actionUrl = endpoint.toString();
-    const baseUrl = new URL(request.url).origin;
-
+    // Public Action metadata must not reveal customer identity, wallet, balance,
+    // vehicle, service details, or the private redemption intent.
     return json({
       type: "action",
-      icon: `${baseUrl}/og-image.png`,
-      title: `Canjear ${session.servicioNombre} · MotoLedger`,
-      description: `Canje de ${session.puntos} puntos en ${dealer.data.nombreConcesionario}. Revisa el concesionario, el servicio y la wallet vinculada antes de firmar.`,
-      label: "Autorizar canje",
+      icon: new URL("/og-image.png", process.env.NEXT_PUBLIC_APP_URL ?? "https://example.invalid").toString(),
+      title: "Solicitud de canje · MotoLedger",
+      description: "Solicitud temporal de fidelización MotoLedger. Conecta y verifica la wallet vinculada al cliente para consultar los detalles y continuar.",
+      label: "Verificar wallet",
       disabled: session.status !== "waiting_customer_signature" || !session.transaction,
       links: {
         actions: [
           {
             type: "transaction",
-            label: "Firmar canje de puntos",
-            href: actionUrl,
+            label: "Autorizar canje de puntos",
+            href: new URL(`/api/actions/service-redemption/${token}`, process.env.NEXT_PUBLIC_APP_URL ?? "https://example.invalid").toString(),
             parameters: [],
           },
         ],
-      },
-      // Public verification context only. Never expose the customer's full ID.
-      trust: {
-        dealership: {
-          name: dealer.data.nombreConcesionario,
-          account: session.concesionario,
-          owner: session.owner,
-        },
-        customer: {
-          name: session.clienteNombre,
-          idMasked: session.clienteCedula.length > 4
-            ? `${"*".repeat(Math.max(0, session.clienteCedula.length - 4))}${session.clienteCedula.slice(-4)}`
-            : "****",
-          wallet: session.walletAddress,
-        },
-        redemption: {
-          service: service.nombre,
-          points: session.puntos,
-          mileageKm: session.kilometrajeActual,
-          mint: session.mint,
-          cluster: session.cluster,
-          expiresAt: session.expiresAt,
-        },
       },
     });
   } catch {
