@@ -5,11 +5,7 @@
 El nuevo flujo está diseñado para que el cliente pueda verificar la wallet vinculada a su registro, reconocer el concesionario y los detalles de la operación, y firmar conscientemente la transacción que ejecuta el canje en Solana.
 
 <p align="center">
-  <img src="assets/moto-ledger-dashboard.png" alt="MotoLedger dashboard" width="100%">
-</p>
-
-<p align="center">
-  <img src="assets/moto-ledger-preview.png" alt="MotoLedger preview" width="100%">
+  <img src="assets/moto-ledger-blinks.png" alt="MotoLedger dashboard" width="100%">
 </p>
 
 | Recurso | Referencia |
