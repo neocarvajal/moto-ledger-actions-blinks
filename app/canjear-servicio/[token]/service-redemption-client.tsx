@@ -49,6 +49,7 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
   const [signing, setSigning] = useState(false);
   const [verifiedReceiptKey, setVerifiedReceiptKey] = useState<string | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [verifiedWalletAddress, setVerifiedWalletAddress] = useState<string | null>(null);
   const [verifyingWallet, setVerifyingWallet] = useState(false);
   const readyRequestedRef = useRef<string | null>(null);
   const verificationRef = useRef<string | null>(null);
@@ -148,6 +149,7 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
         }
         if (active) {
           setAccessToken(verified.accessToken);
+          setVerifiedWalletAddress(connectedWalletAddress);
           setSession(privateSession);
         }
       } catch (cause) {
@@ -164,8 +166,9 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
   }, [session?.walletRequired, connectedWalletAddress, token, client]);
 
   useEffect(() => {
-    if (connectedWalletAddress || !accessToken) return;
+    if (!accessToken || connectedWalletAddress === verifiedWalletAddress) return;
     setAccessToken(null);
+    setVerifiedWalletAddress(null);
     verificationRef.current = null;
     readyRequestedRef.current = null;
     let active = true;
@@ -178,7 +181,7 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
         if (active) setSession(null);
       });
     return () => { active = false; };
-  }, [connectedWalletAddress, accessToken, token]);
+  }, [connectedWalletAddress, accessToken, verifiedWalletAddress, token]);
 
   useEffect(() => {
     if (
