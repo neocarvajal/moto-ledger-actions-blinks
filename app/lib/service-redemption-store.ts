@@ -132,24 +132,28 @@ export async function createServiceRedemptionChallenge(token: string, wallet: st
   if (result !== "OK") throw new Error("No se pudo crear el desafío de verificación.");
 }
 
-export async function markServiceRedemptionWalletVerified(token: string, wallet: string) {
+export async function issueServiceRedemptionAccessToken(token: string, wallet: string) {
   if (!isRedemptionAddress(wallet)) throw new Error("La wallet de verificación no es válida.");
+  const accessToken = randomBytes(32).toString("hex");
+  const digest = createHash("sha256").update(accessToken).digest("hex");
   await redisCommand(
     "SET",
-    `${redisKey(token)}:verified:${wallet}`,
-    "1",
+    `${redisKey(token)}:access:${wallet}`,
+    digest,
     "EX",
     String(SESSION_TTL_SECONDS)
   );
+  return accessToken;
 }
 
-export async function isServiceRedemptionWalletVerified(token: string, wallet: string) {
-  if (!isRedemptionAddress(wallet)) return false;
-  const result = await redisCommand<string | null>(
+export async function isServiceRedemptionAccessTokenValid(token: string, wallet: string, accessToken: string | null) {
+  if (!isRedemptionAddress(wallet) || !accessToken || !/^[a-f0-9]{64}$/.test(accessToken)) return false;
+  const storedDigest = await redisCommand<string | null>(
     "GET",
-    `${redisKey(token)}:verified:${wallet}`
+    `${redisKey(token)}:access:${wallet}`
   );
-  return result === "1";
+  const suppliedDigest = createHash("sha256").update(accessToken).digest("hex");
+  return storedDigest === suppliedDigest;
 }
 
 export async function consumeServiceRedemptionChallenge(token: string, wallet: string) {
