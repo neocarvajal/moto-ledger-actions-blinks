@@ -20,17 +20,19 @@ El nuevo flujo está diseñado para que el cliente pueda verificar la wallet vin
 
 ## El nuevo flujo: canjes con Blinks
 
-La funcionalidad principal de este proyecto es transformar una solicitud de canje creada por el concesionario en una experiencia **Solana Action/Blink** que el cliente puede abrir desde un enlace compatible.
+La funcionalidad principal de este proyecto es transformar una solicitud de canje creada por el concesionario en una experiencia **Solana Action/Blink** que el cliente puede abrir desde un enlace compartible.
 
 ### Cómo funciona
 
 1. **Evaluación de oportunidades:** desde POSVENTA → Canjes con Blinks, el dashboard consulta clientes y motos del concesionario. Solo muestra oportunidades con wallet vinculada, puntos disponibles, catálogo activo y garantía no activa según fecha y kilometraje registrados.
-2. **Enlace compartible:** el concesionario selecciona la oportunidad y genera una URL temporal normal. No se genera un QR ni se fija un servicio específico.
+2. **Enlace compartible:** el concesionario selecciona la oportunidad y genera una URL temporal normal. El enlace no fija un servicio específico; el cliente elige desde el catálogo.
 3. **Trust Layer:** el cliente abre el enlace. La vista pública no revela información privada hasta verificar la wallet vinculada.
 4. **Verificación de wallet:** el cliente conecta su wallet y firma un mensaje de desafío Ed25519. Esta firma solo demuestra control de la wallet; no es una transacción ni autoriza un canje.
 5. **Catálogo personalizado:** después de verificar, el cliente ve el concesionario, el saldo Token-2022 y los servicios activos del catálogo con su costo en puntos. Las opciones que exceden su saldo aparecen deshabilitadas.
-6. **Selección y preparación:** el cliente elige un servicio. El servidor revalida el catálogo y el saldo en Solana; el dashboard del concesionario prepara una transacción con su autorización.
-7. **Firma y ejecución:** el cliente revisa y firma desde su wallet. El concesionario envía la transacción, verifica la confirmación y el recibo on-chain.
+6. **Selección del servicio:** el cliente elige un servicio. El servidor revalida el catálogo y el saldo en Solana, y la sesión pasa a `ready_to_prepare`.
+7. **Preparación en tiempo real:** el dashboard del concesionario detecta la selección, prepara una transacción con blockhash reciente, la firma parcialmente con la wallet del concesionario y la publica en la sesión temporal.
+8. **Firma y transmisión del cliente:** el cliente revisa la transacción y la firma desde su wallet. La wallet compatible transmite la transacción a Solana; el dashboard no suplanta la firma del cliente ni vuelve a enviar la transacción.
+9. **Confirmación on-chain:** el dashboard verifica el recibo `CanjeServicio` en Solana, confirma que corresponde a la intención original y cierra la sesión.
 
 ### Qué aporta la Trust Layer
 
@@ -48,7 +50,7 @@ La firma del mensaje de verificación **no mueve fondos, no quema puntos y no ej
 
 En el flujo tradicional, el cliente acudía al concesionario y solicitaba el servicio. El personal identificaba al cliente, consultaba sus puntos y gestionaba el canje desde el dashboard. El cliente debía estar presente para que el concesionario procesara la operación y coordinara la atención.
 
-Con Blinks, la autorización del canje puede iniciarse de forma remota mediante un enlace. El cliente verifica su wallet y firma la transacción desde su propio dispositivo, mientras el concesionario mantiene el control de la solicitud y el programa on-chain aplica las reglas.
+Con Blinks, la autorización del canje puede iniciarse de forma remota mediante un enlace. El cliente verifica su wallet, elige el servicio y firma la transacción desde su propio dispositivo. El concesionario mantiene el control de la solicitud y prepara la autorización en tiempo real; el programa on-chain aplica las reglas definitivas.
 
 **Importante:** registrar el canje en Solana no demuestra que el trabajo mecánico se haya realizado. La prestación física del servicio sigue siendo responsabilidad del concesionario y debe verificarse por separado.
 
@@ -71,22 +73,29 @@ Con Blinks, la autorización del canje puede iniciarse de forma remota mediante 
 app/
 ├── actions.json/                              # Descubrimiento de Solana Actions
 ├── api/
-│   ├── actions/service-redemption/
+│   ├── actions/blink-redemption/
 │   │   └── [token]/
-│   │       ├── route.ts                       # Action GET/POST
+│   │       ├── route.ts                       # Action GET/POST Blink
 │   │       └── verify/
 │   │           ├── challenge/route.ts         # Emisión del desafío
-│   │           └── route.ts                   # Verificación de firma
-│   └── service-redemption/
-│       └── [token]/
-│           ├── select/route.ts                # Selección autenticada del servicio
-│           └── complete/route.ts              # Cierre tras verificar el recibo
-├── blink/[token]/                             # Trust Layer del Blink
+│   │           └── route.ts                   # Verificación Ed25519 + trust
+│   ├── blink-redemption/
+│   │   ├── route.ts                           # Crear sesión Blink
+│   │   └── [token]/
+│   │       ├── route.ts                       # GET/DELETE sesión
+│   │       ├── select/route.ts                # Selección de servicio
+│   │       ├── transaction/route.ts           # Tx parcial firmada por concesionario
+│   │       ├── signed/route.ts                # Firma enviada por cliente
+│   │       └── complete/route.ts              # Cierre tras verificar recibo
+│   └── service-redemption/                     # Flujo de fidelización (POSVENTA)
+├── blink/[token]/                             # Trust Layer / selección cliente
+├── firmar-blink/[token]/                      # Firma y transmisión del cliente
 └── lib/
-    ├── service-redemption-store.ts             # Sesiones y credenciales temporales
-    ├── service-redemption-chain-validation.ts # Validación de intención on-chain
-    ├── solana-client.ts                        # Cliente Solana
-    └── moto-ledger/                            # Cliente generado con Codama
+    ├── blink-redemption-store.ts              # Sesiones temporales Blink (Redis)
+    ├── blink-redemption-chain-validation.ts   # Validación de intención on-chain
+    ├── devnet-signer.ts                       # Wrapper de firma devnet/wallet
+    ├── solana-client.ts                       # Cliente Solana
+    └── moto-ledger/                           # Cliente generado con Codama
 
 programs/registro/src/lib.rs                   # Programa Anchor
 assets/                                        # Capturas y recursos visuales
@@ -100,13 +109,46 @@ assets/                                        # Capturas y recursos visuales
 - La firma se verifica criptográficamente con Ed25519.
 - Después de verificar, el servidor vuelve a consultar las cuentas on-chain y valida la intención del canje.
 - La credencial temporal de acceso se consume al solicitar la transacción mediante el POST de la Action.
-- La transacción entregada al cliente debe conservar la autorización del concesionario y permanecer pendiente de la firma del cliente. La wallet compatible transmite la transacción; el dashboard no suplanta la firma ni vuelve a enviarla.
-- Las sesiones de Blink tienen una duración máxima de cinco minutos.
+- La transacción entregada al cliente debe conservar la autorización parcial del concesionario y permanecer pendiente de la firma del cliente. La wallet compatible transmite la transacción; el dashboard no suplanta la firma del cliente ni vuelve a enviarla.
+- Las sesiones de Blink son temporales y expiran según `SERVICE_REDEMPTION_TTL_SECONDS` (valor por defecto: 1800 segundos).
 - El enlace público no contiene el token privado de control del concesionario. El dashboard utiliza una credencial de propietario separada para consultar el estado y cancelar la sesión.
-- El cliente solo puede seleccionar una opción por enlace; la selección y el saldo se revalidan antes de preparar la transacción.
+- El cliente selecciona un servicio por sesión; la selección y el saldo se revalidan en Solana antes de preparar la transacción.
 - El servidor no solicita ni almacena frases semilla ni claves privadas.
 
 **Consideración sobre enlaces:** el flujo actual utiliza un comprobante temporal en el parámetro `proof` de la URL de la Action. Debe tratarse como una credencial sensible: evitar compartirlo, registrarlo en analítica o exponerlo en capturas. Su acceso está limitado por expiración y consumo de un solo uso.
+
+## Limitación actual y evolución prevista
+
+### Arquitectura actual de doble firma
+
+El canje Blink ejecuta la instrucción `canjear_servicio` del programa MotoLedger. En su interfaz actual, esta instrucción requiere **dos firmantes en la misma transacción**:
+
+- **`owner` (concesionario):** autoriza la operación desde el concesionario.
+- **`wallet` (cliente):** firma como titular de la wallet vinculada y autoriza la quema de puntos.
+
+Esto implica una coordinación en tiempo real:
+
+1. El cliente verifica su wallet y selecciona un servicio.
+2. El dashboard del concesionario detecta la selección, prepara la transacción con un blockhash reciente y la firma parcialmente.
+3. El cliente firma y transmite la transacción desde su wallet antes de que expire el blockhash.
+4. El dashboard verifica el recibo `CanjeServicio` on-chain y cierra la sesión.
+
+**Limitaciones de esta arquitectura:**
+
+- **Dependencia de disponibilidad:** el concesionario debe tener el dashboard abierto y su wallet disponible para firmar parcialmente cuando el cliente esté listo.
+- **Ventana temporal:** la transacción usa blockhash reciente; si el cliente tarda demasiado, puede requerir una nueva preparación.
+- **Experiencia móvil:** en algunos wallets móviles, la firma en navegador puede verse afectada por el comportamiento Wallet Standard/cadena activa. El flujo actual está restringido a devnet y usa un wrapper de firma para reducir fricción, pero la experiencia depende del wallet provider.
+- **No hay delegación on-chain:** el programa no expone actualmente un mecanismo de autorización delegada para que el cliente complete el canje sin la co-firma en tiempo real del concesionario.
+
+### Posible evolución en una próxima versión
+
+Una próxima versión del programa podría agregar una nueva instrucción o un mecanismo de autorización compatible, sin romper `canjear_servicio`, para mejorar la experiencia Blink. Opciones posibles a evaluar:
+
+- **Autorización previa on-chain:** el concesionario registra una intención de canje firmada/autorizada en una cuenta PDA; el cliente consume esa autorización con su sola firma.
+- **Delegado/relayer controlado:** una autoridad delegada o relayer autorizado ejecuta el canje bajo restricciones estrictas (cliente, servicio, puntos, monto máximo, expiración).
+- **Flujo de dos pasos:** el concesionario autoriza y el cliente redime en transacciones separadas, manteniendo las validaciones on-chain y evitando la co-firma simultánea.
+
+Cualquier cambio on-chain debe preservar la compatibilidad con registros pasados, mantener las validaciones del programa y pasar por auditoría/revisión de seguridad antes de desplegarse.
 
 ## Stack tecnológico
 
@@ -196,7 +238,7 @@ Al validar una integración completa, comprobar:
 
 ## Estado de validación
 
-En un ciclo anterior de la Trust Layer, `npm run lint` y `npm run build` fueron reportados **sin errores**. La nueva experiencia de catálogo, selección de servicio y seguimiento del recibo Blink debe validarse con `npm run ci` y pruebas end-to-end; esta iteración todavía no tiene una ejecución local confirmada de esos comandos.
+La última iteración del flujo Blink (rediseño a preparación en tiempo real, selección de servicio, verificación y cierre por recibo on-chain) pasó `npm run typecheck`, `npm run lint` y `npm run build` localmente. Sigue siendo recomendable ejecutar `npm run ci` y pruebas end-to-end en devnet para validar el flujo completo con wallets reales, especialmente la experiencia móvil/MWA.
 
 ## Referencias
 
