@@ -5,10 +5,10 @@ import {
   updateServiceRedemptionSession,
   claimServiceRedemptionValue,
   isServiceRedemptionAccessTokenValid,
-} from "../../../../../lib/service-redemption-store";
-import { createAppClient } from "../../../../../lib/solana-client";
-import { deriveCatalogoServiciosPda, deriveToken2022Ata } from "../../../../../lib/moto-ledger/pdas";
-import { validateRedemptionIntentOnChain } from "../../../../../lib/service-redemption-chain-validation";
+} from "../../../../lib/service-redemption-store";
+import { createAppClient } from "../../../../lib/solana-client";
+import { deriveCatalogoServiciosPda, deriveToken2022Ata } from "../../../../lib/moto-ledger/pdas";
+import { validateRedemptionIntentOnChain } from "../../../../lib/service-redemption-chain-validation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
