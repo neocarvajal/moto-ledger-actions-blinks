@@ -7,7 +7,7 @@ import {
   isServiceRedemptionAccessTokenValid,
 } from "../../../../../lib/service-redemption-store";
 import { createAppClient } from "../../../../../lib/solana-client";
-import { deriveCatalogoServiciosPda } from "../../../../../lib/moto-ledger/pdas";
+import { deriveCatalogoServiciosPda, deriveToken2022Ata } from "../../../../../lib/moto-ledger/pdas";
 import { validateRedemptionIntentOnChain } from "../../../../../lib/service-redemption-chain-validation";
 
 export const runtime = "nodejs";
@@ -47,7 +47,17 @@ export async function POST(request: Request, context: { params: Promise<{ token:
       puntos: selected.puntos,
       status: "ready_to_prepare" as const,
     };
-    await validateRedemptionIntentOnChain(chain, candidate);
+    const validated = await validateRedemptionIntentOnChain(chain, candidate);
+    const [tokenAccount] = await deriveToken2022Ata(address(validated.wallet), address(validated.mint));
+    const tokenAccountInfo = await chain.rpc.getAccountInfo(tokenAccount, { encoding: "base64" }).send();
+    let pointsBalance = 0n;
+    if (tokenAccountInfo.value) {
+      const tokenBalance = await chain.rpc.getTokenAccountBalance(tokenAccount).send();
+      pointsBalance = BigInt(tokenBalance.value.amount);
+    }
+    if (pointsBalance < BigInt(selected.puntos)) {
+      return NextResponse.json({ error: "No tienes puntos suficientes para este servicio." }, { status: 409 });
+    }
     const claimed = await claimServiceRedemptionValue(token, "selection", String(selected.id));
     if (!claimed) return NextResponse.json({ error: "Ya se seleccionó un servicio para este enlace." }, { status: 409 });
     const updated = await updateServiceRedemptionSession(token, (currentSession) => {
