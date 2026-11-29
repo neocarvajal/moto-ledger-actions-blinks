@@ -2,9 +2,9 @@
 
 **MotoLedger Trust Layer** extiende MotoLedger para que un cliente pueda reclamar un servicio de fidelización desde cualquier lugar, revisar quién está detrás de la operación y firmar con su propia wallet. Después, el concesionario puede consultar el canje y verificarlo cuando el cliente acuda al taller.
 
-El proyecto toma el flujo de canje Token-2022 de MotoLedger y lo lleva a una experiencia compartible mediante **Solana Actions y Blinks**. La prioridad no es mostrar un botón aislado: es ofrecer una operación verificable con información suficiente para que el cliente sepa qué concesionario, qué cuenta y qué beneficio está autorizando.
+Como punto de partida, el proyecto reutiliza las capacidades que MotoLedger ya ofrece: gestión de concesionarios, clientes, ventas, fidelización Token-2022 y canje de servicios mediante QR. Sobre esa base, esta entrega amplía la experiencia con **Solana Actions y Blinks**, para que el cliente pueda descubrir y abrir una operación de canje desde un enlace compartible, revisar la información de confianza y autorizarla desde su wallet.
 
-> **Estado del proyecto:** ya existe una primera base de integración: endpoint Action GET/POST, descubrimiento `actions.json` y página Trust Layer. La Action reutiliza una sesión de canje existente y solo entrega la transacción parcialmente firmada por el concesionario cuando la wallet coincide y las cuentas vuelven a validarse en Solana. La activación remota completa —preparación de la transacción desde el dashboard sin depender del primer acceso QR y callback/verificación del envío desde la wallet— sigue pendiente de completar y probar.
+La integración incorpora los endpoints de Actions, el mecanismo de descubrimiento `actions.json` y una experiencia **Blink Trust Layer**. Esta capa presenta el contexto del canje —concesionario, cliente, wallet vinculada, servicio y puntos— y permite verificar la información relevante antes de firmar. El programa MotoLedger continúa siendo quien aplica las reglas definitivas durante la ejecución on-chain.
 
 <p align="center">
   <img src="assets/moto-ledger-dashboard.png" alt="Dashboard de MotoLedger" width="100%">
