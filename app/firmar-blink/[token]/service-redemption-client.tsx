@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import { useSearchParams } from "next/navigation";
 import { address, getBase64Encoder, getTransactionDecoder, getBase64EncodedWireTransaction, type Base64EncodedWireTransaction } from "@solana/kit";
 import { useConnectedWallet, useConnect, useDisconnect, useWallets } from "@solana/kit-plugin-wallet/react";
 import { useAppClient } from "../../lib/client-provider";
@@ -38,6 +39,8 @@ function shortAddress(value: string) {
 }
 
 export function BlinkRedemptionClient({ token }: { token: string }) {
+  const searchParams = useSearchParams();
+  const urlProof = searchParams.get("proof");
   const client = useAppClient();
   const { cluster, setCluster, clearCluster } = useCluster();
   const wallets = useWallets(client);
@@ -124,6 +127,27 @@ export function BlinkRedemptionClient({ token }: { token: string }) {
 
     void (async () => {
       try {
+        let resolvedAccessToken = urlProof;
+        if (resolvedAccessToken) {
+          // Try the proof passed from the trust page to skip an extra sign-message step.
+          const privateResponse = await fetch(`/api/blink-redemption/${token}`, {
+            cache: "no-store",
+            headers: { "x-wallet-verification": resolvedAccessToken },
+          });
+          const privateSession = await privateResponse.json() as Session & { error?: string };
+          if (privateResponse.ok && !privateSession.walletRequired) {
+            if (active) {
+              verificationRef.current = connectedWalletAddress;
+              setAccessToken(resolvedAccessToken);
+              setVerifiedWalletAddress(connectedWalletAddress);
+              setSession(privateSession);
+              setExpired(Date.now() >= privateSession.expiresAt);
+            }
+            return;
+          }
+          resolvedAccessToken = null;
+        }
+
         const challengeResponse = await fetch(
           `/api/actions/blink-redemption/${token}/verify/challenge`,
           {
@@ -187,7 +211,7 @@ export function BlinkRedemptionClient({ token }: { token: string }) {
       active = false;
       if (verificationRef.current !== connectedWalletAddress) verificationRef.current = null;
     };
-  }, [session?.walletRequired, connectedWalletAddress, token, client]);
+  }, [session?.walletRequired, connectedWalletAddress, token, client, urlProof]);
 
   useEffect(() => {
     if (!walletVerificationStale) return;
@@ -389,7 +413,7 @@ export function BlinkRedemptionClient({ token }: { token: string }) {
         ) : connected.account.address !== session.walletAddress ? (
           <p className="mt-5 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Conecta la wallet vinculada a este cliente: {shortAddress(session.walletAddress)}.</p>
         ) : !canSign ? (
-          <p className="mt-5 rounded-lg bg-[#f7f8fa] p-3 text-xs text-[#68717b]">{session.status === "waiting_customer_selection" ? "Elige el servicio en la página anterior y vuelve aquí para firmar." : "Wallet conectada. El concesionario todavía está autorizando el canje en Solana; actualiza esta página en unos instantes."}</p>
+          <p className="mt-5 rounded-lg bg-[#f7f8fa] p-3 text-xs text-[#68717b]">{session.status === "waiting_customer_selection" ? "Elige el servicio en la página anterior y vuelve aquí para firmar." : session.status === "ready_to_prepare" || session.status === "waiting_customer_ready" ? "Servicio elegido. Espera mientras el concesionario prepara la transacción en Solana…" : "Wallet conectada. El concesionario todavía está autorizando el canje en Solana; actualiza esta página en unos instantes."}</p>
         ) : (
           <button type="button" disabled={signing} onClick={() => void sign()} className="mt-5 w-full rounded-xl bg-[#e60012] px-4 py-3 text-xs font-bold text-white hover:bg-[#c90010] disabled:opacity-50">{signing ? "Esperando firma…" : `Autorizar quema de ${BigInt(session.puntos).toLocaleString("es-VE")} puntos`}</button>
         )}

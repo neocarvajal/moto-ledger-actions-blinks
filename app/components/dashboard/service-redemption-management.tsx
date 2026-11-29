@@ -18,6 +18,7 @@ import {
   type Base64EncodedWireTransaction,
 } from "@solana/kit";
 import { useConnectedWallet } from "@solana/kit-plugin-wallet/react";
+import { createDevnetFirstSigner } from "../../lib/devnet-signer";
 import { TOKEN_2022_PROGRAM_ADDRESS } from "@solana-program/token-2022";
 import { QRCodeSVG } from "qrcode.react";
 import { toast } from "sonner";
@@ -70,7 +71,12 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
   const client = useAppClient();
   const connected = useConnectedWallet(client);
   const connectedAccountAddress = connected?.account.address;
-  const connectedSigner = connected?.signer;
+  const connectedSigner = useMemo(() => {
+    const baseSigner = connected?.signer;
+    if (!baseSigner) return baseSigner;
+    const walletName = connected?.wallet && "name" in connected.wallet ? (connected.wallet as { name?: string }).name : undefined;
+    return createDevnetFirstSigner(connected?.account, baseSigner, walletName) ?? baseSigner;
+  }, [connected?.account, connected?.signer, connected?.wallet]);
   const { cluster } = useCluster();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [sales, setSales] = useState<Sale[]>([]);

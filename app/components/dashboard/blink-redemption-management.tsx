@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   address,
   appendTransactionMessageInstruction,
-  assertIsTransactionWithDurableNonceLifetime,
+  assertIsTransactionWithBlockhashLifetime,
   createNoopSigner,
   createTransactionMessage,
   getBase58Decoder,
@@ -14,27 +14,16 @@ import {
   pipe,
   setTransactionMessageFeePayerSigner,
   setTransactionMessageLifetimeUsingBlockhash,
-  setTransactionMessageLifetimeUsingDurableNonce,
   type Base58EncodedBytes,
-  type Nonce,
-  type TransactionSigner,
 } from "@solana/kit";
 import { useConnectedWallet } from "@solana/kit-plugin-wallet/react";
-import { createSignerFromWalletAccount } from "@solana/wallet-account-signer";
 import { TOKEN_2022_PROGRAM_ADDRESS } from "@solana-program/token-2022";
-import {
-  SYSTEM_PROGRAM_ADDRESS,
-  fetchMaybeNonce,
-  fetchNonce,
-  getCreateAccountWithSeedInstruction,
-  getInitializeNonceAccountInstruction,
-} from "@solana-program/system";
 import { toast } from "sonner";
 import { useAppClient } from "../../lib/client-provider";
-import { blinkNonceSeed, deriveBlinkNonceAddress } from "../../lib/blink-redemption-nonce";
 import { fetchLatestMotorcycleMileage } from "../../lib/moto-ledger/mileage";
 import { useCluster } from "../cluster-context";
 import { getDeclaredRpcUrl } from "../../lib/solana-client";
+import { createDevnetFirstSigner } from "../../lib/devnet-signer";
 import {
   deriveCanjeServicioPda,
   deriveCatalogoServiciosPda,
@@ -98,25 +87,10 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
   const connectedAccountAddress = connected?.account.address;
   const connectedSigner = useMemo(() => {
     const baseSigner = connected?.signer;
-    const account = connected?.account as ({ chains?: readonly string[]; address?: string } & Record<string, unknown>) | undefined;
-    if (!baseSigner || !account?.chains) return baseSigner;
-    if (account.chains[0] === "solana:devnet") return baseSigner;
-    if (!account.chains.includes("solana:devnet")) return baseSigner;
-    try {
-      const reorderedAccount = new Proxy(account, {
-        get(target, prop, receiver) {
-          if (prop === "chains") {
-            return ["solana:devnet", ...target.chains!.filter((c) => c !== "solana:devnet")];
-          }
-          return Reflect.get(target, prop, receiver);
-        },
-      });
-      return createSignerFromWalletAccount(reorderedAccount as never, "solana:devnet");
-    } catch (error) {
-      console.warn("No se pudo reordenar chains del signer; usando signer original:", error);
-      return baseSigner;
-    }
-  }, [connected?.account, connected?.signer]);
+    if (!baseSigner) return baseSigner;
+    const walletName = connected?.wallet && "name" in connected.wallet ? (connected.wallet as { name?: string }).name : undefined;
+    return createDevnetFirstSigner(connected?.account, baseSigner, walletName) ?? baseSigner;
+  }, [connected?.account, connected?.signer, connected?.wallet]);
   const { cluster, declaredCluster } = useCluster();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [sales, setSales] = useState<Sale[]>([]);
@@ -407,9 +381,10 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
     return () => { active = false; window.clearTimeout(timer); };
   }, [client, catalogReady, mint, customers, sales, services, concesionario]);
 
-  const authorizeRedemption = useCallback(async (input: {
-    token: string;
-    ownerToken: string;
+  const preparingRef = useRef(false);
+  const preparedKeyRef = useRef<string | null>(null);
+
+  const prepareRedemptionTransaction = useCallback(async (token: string, ownerToken: string, sessionData: {
     idCanje: string;
     kilometrajeActual: string;
     cliente: string;
@@ -417,180 +392,80 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
     moto: string;
     walletAddress: string;
     mint: string;
-    services: { id: number; puntos: string }[];
+    servicioId: number;
+    puntos: string;
   }) => {
     const ownerSigner = connectedSigner;
     if (!ownerSigner || !connectedAccountAddress) {
       throw new Error("Conecta la wallet propietaria del concesionario.");
     }
-    if (input.services.length === 0) {
-      throw new Error("El catálogo no tiene servicios disponibles para preautorizar.");
-    }
-    const ownerAddress = address(connectedAccountAddress);
-    const km = parseMileage(input.kilometrajeActual);
-    const idCanje = BigInt(input.idCanje);
-
+    const km = parseMileage(sessionData.kilometrajeActual);
+    const idCanje = BigInt(sessionData.idCanje);
     const [programaFidelidad] = await deriveProgramaFidelidadPda(address(concesionario));
     const [catalogoServicios] = await deriveCatalogoServiciosPda(address(concesionario));
-    const [walletCliente] = await deriveWalletClientePda(address(input.cliente));
-    const [tokenAccount] = await deriveToken2022Ata(address(input.walletAddress), address(input.mint));
-    const [canjeServicio] = await deriveCanjeServicioPda(address(input.cliente), idCanje);
-    const [kilometrajeMoto] = await deriveKilometrajeMotoPda(address(input.moto));
-    const moto = await client.registro.accounts.moto.fetch(address(input.moto));
+    const [walletCliente] = await deriveWalletClientePda(address(sessionData.cliente));
+    const [tokenAccount] = await deriveToken2022Ata(address(sessionData.walletAddress), address(sessionData.mint));
+    const [canjeServicio] = await deriveCanjeServicioPda(address(sessionData.cliente), idCanje);
+    const [kilometrajeMoto] = await deriveKilometrajeMotoPda(address(sessionData.moto));
+    const existing = await client.rpc.getAccountInfo(canjeServicio, { encoding: "base64" }).send();
+    if (existing.value) throw new Error("El identificador de canje ya existe. Cancela la solicitud y genera un nuevo enlace.");
+    const moto = await client.registro.accounts.moto.fetch(address(sessionData.moto));
 
-    const buildInstruction = (
-      owner: TransactionSigner<string>,
-      service: { id: number; puntos: string },
-    ) => client.registro.instructions.canjearServicio({
-      owner,
-      wallet: createNoopSigner(address(input.walletAddress)),
+    const instruction = await client.registro.instructions.canjearServicio({
+      owner: ownerSigner,
+      wallet: createNoopSigner(address(sessionData.walletAddress)),
       concesionario: address(concesionario),
       programaFidelidad,
       catalogoServicios,
-      cliente: address(input.cliente),
+      cliente: address(sessionData.cliente),
       walletCliente,
-      venta: address(input.venta),
-      moto: address(input.moto),
+      venta: address(sessionData.venta),
+      moto: address(sessionData.moto),
       kilometrajeMoto,
       garantia: address(moto.data.garantia),
-      mint: address(input.mint),
+      mint: address(sessionData.mint),
       tokenAccount,
       canjeServicio,
       tokenProgram: TOKEN_2022_PROGRAM_ADDRESS,
-      servicioId: service.id,
+      servicioId: sessionData.servicioId,
       kilometrajeActual: km,
       idCanje,
     });
 
-    const nonces = await Promise.all(input.services.map(async (service) => ({
-      service,
-      nonceAddress: await deriveBlinkNonceAddress(connectedAccountAddress, input.token, service.id),
-    })));
-
-    // Cada servicio necesita su propio nonce: un nonce account solo se puede
-    // consumir una vez y las transacciones preautorizadas deben poder convivir.
-    const existing = await Promise.all(nonces.map(({ nonceAddress }) =>
-      fetchMaybeNonce(client.rpc, nonceAddress, { commitment: "confirmed" }),
-    ));
-    const rent = await client.rpc.getMinimumBalanceForRentExemption(80n).send();
     const latestBlockhash = await client.rpc.getLatestBlockhash({ commitment: "confirmed" }).send();
-    for (let index = 0; index < nonces.length; index += 1) {
-      if (existing[index].exists) continue;
-      const { nonceAddress, service } = nonces[index];
-      const buildCreationMessage = (owner: TransactionSigner<string>) => pipe(
-        createTransactionMessage({ version: 0 }),
-        (tx) => setTransactionMessageFeePayerSigner(owner, tx),
-        (tx) => appendTransactionMessageInstruction(
-          getCreateAccountWithSeedInstruction({
-            payer: owner,
-            newAccount: nonceAddress,
-            baseAccount: owner,
-            base: ownerAddress,
-            seed: blinkNonceSeed(input.token, service.id),
-            amount: rent,
-            space: 80n,
-            programAddress: SYSTEM_PROGRAM_ADDRESS,
-          }),
-          tx,
-        ),
-        (tx) => appendTransactionMessageInstruction(
-          getInitializeNonceAccountInstruction({ nonceAccount: nonceAddress, nonceAuthority: ownerAddress }),
-          tx,
-        ),
-        (tx) => setTransactionMessageLifetimeUsingBlockhash(latestBlockhash.value, tx),
-      );
-
-      const simulatedCreation = await partiallySignTransactionMessageWithSigners(
-        buildCreationMessage(createNoopSigner(ownerAddress)),
-      );
-      const creationSimulation = await client.rpc.simulateTransaction(
-        getBase64EncodedWireTransaction(simulatedCreation),
-        { encoding: "base64", sigVerify: false, commitment: "confirmed" },
-      ).send();
-      if (creationSimulation.value.err) {
-        const logs = creationSimulation.value.logs?.slice(-6).join(" | ");
-        throw new Error(`No se pudo crear el nonce de ${service.id}: ${errorDetail(creationSimulation.value.err)}${logs ? ` · ${logs}` : ""}`);
-      }
-
-      const signedCreation = await partiallySignTransactionMessageWithSigners(buildCreationMessage(ownerSigner));
-      const creationSignature = await client.rpc.sendTransaction(
-        getBase64EncodedWireTransaction(signedCreation),
-        { encoding: "base64", preflightCommitment: "confirmed", maxRetries: 3n },
-      ).send();
-      for (let attempt = 0; attempt < 30; attempt += 1) {
-        const statuses = await client.rpc.getSignatureStatuses([creationSignature]).send();
-        const status = statuses.value[0];
-        if (status?.err) throw new Error(`Solana rechazó el nonce de ${service.id}: ${errorDetail(status.err)}`);
-        if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") break;
-        await new Promise((resolve) => window.setTimeout(resolve, 700));
-      }
+    const message = pipe(
+      createTransactionMessage({ version: 0 }),
+      (tx) => setTransactionMessageFeePayerSigner(ownerSigner, tx),
+      (tx) => appendTransactionMessageInstruction(instruction, tx),
+      (tx) => setTransactionMessageLifetimeUsingBlockhash(latestBlockhash.value, tx),
+    );
+    const partiallySigned = await partiallySignTransactionMessageWithSigners(message);
+    assertIsTransactionWithBlockhashLifetime(partiallySigned);
+    const ownerSignature = partiallySigned.signatures[address(connectedAccountAddress)];
+    if (!ownerSignature || ownerSignature.every((byte) => byte === 0)) {
+      throw new Error("La wallet del concesionario no pudo firmar parcialmente la transacción.");
     }
 
-    const authorizations: { serviceId: number; transaction: string; nonceAddress: string }[] = [];
-    for (const { service, nonceAddress } of nonces) {
-      const nonceAccount = await fetchNonce(client.rpc, nonceAddress, { commitment: "confirmed" });
-      const nonce = nonceAccount.data.blockhash as string as Nonce;
-      const durableConfig = {
-        nonce,
-        nonceAccountAddress: nonceAddress,
-        nonceAuthorityAddress: ownerAddress,
-      };
-
-      const simulationInstruction = await buildInstruction(createNoopSigner(ownerAddress), service);
-      const simulationMessage = setTransactionMessageLifetimeUsingDurableNonce(
-        durableConfig,
-        pipe(
-          createTransactionMessage({ version: 0 }),
-          (tx) => setTransactionMessageFeePayerSigner(createNoopSigner(ownerAddress), tx),
-          (tx) => appendTransactionMessageInstruction(simulationInstruction, tx),
-        ),
-      );
-      const simulationTransaction = await partiallySignTransactionMessageWithSigners(simulationMessage);
-      assertIsTransactionWithDurableNonceLifetime(simulationTransaction);
-      const simulated = await client.rpc.simulateTransaction(
-        getBase64EncodedWireTransaction(simulationTransaction),
-        { encoding: "base64", sigVerify: false, commitment: "confirmed" },
-      ).send();
-      if (simulated.value.err) {
-        const logs = simulated.value.logs?.slice(-6).join(" | ");
-        throw new Error(`La simulación del servicio ${service.id} falló: ${errorDetail(simulated.value.err)}${logs ? ` · ${logs}` : ""}`);
-      }
-
-      const signingInstruction = await buildInstruction(ownerSigner, service);
-      const message = setTransactionMessageLifetimeUsingDurableNonce(
-        durableConfig,
-        pipe(
-          createTransactionMessage({ version: 0 }),
-          (tx) => setTransactionMessageFeePayerSigner(ownerSigner, tx),
-          (tx) => appendTransactionMessageInstruction(signingInstruction, tx),
-        ),
-      );
-      const partiallySigned = await partiallySignTransactionMessageWithSigners(message);
-      assertIsTransactionWithDurableNonceLifetime(partiallySigned);
-      const ownerSignature = partiallySigned.signatures[ownerAddress];
-      if (!ownerSignature || ownerSignature.every((byte) => byte === 0)) {
-        throw new Error(`La wallet del concesionario no pudo autorizar el servicio ${service.id}.`);
-      }
-      authorizations.push({
-        serviceId: service.id,
-        transaction: getBase64EncodedWireTransaction(partiallySigned),
-        nonceAddress,
-      });
-    }
-
-    const response = await fetch(`/api/blink-redemption/${input.token}/authorizations`, {
+    const response = await fetch(`/api/blink-redemption/${token}/transaction`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-owner-verification": input.ownerToken },
+      headers: { "Content-Type": "application/json", "x-owner-verification": ownerToken },
       cache: "no-store",
-      body: JSON.stringify({ authorizations }),
+      body: JSON.stringify({
+        transaction: getBase64EncodedWireTransaction(partiallySigned),
+        lastValidBlockHeight: latestBlockhash.value.lastValidBlockHeight.toString(),
+      }),
     });
     const payload = await response.json() as { error?: string };
-    if (!response.ok) throw new Error(payload.error ?? "No se pudieron publicar las autorizaciones del enlace.");
-    setSession((current) => current?.token === input.token ? { ...current, status: "waiting_customer_selection" } : current);
+    if (!response.ok) throw new Error(payload.error ?? "No se pudo entregar la transacción al cliente.");
+    setSession((current) => current?.token === token ? { ...current, status: "waiting_customer_signature" } : current);
   }, [client, connectedAccountAddress, connectedSigner, concesionario]);
 
   useEffect(() => {
-    if (!session) return;
+    if (!session) {
+      preparedKeyRef.current = null;
+      preparingRef.current = false;
+      return;
+    }
     const timer = window.setInterval(() => {
       const timestamp = Date.now();
       setNow(timestamp);
@@ -609,6 +484,7 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
           return response.json() as Promise<{
             status: string;
             idCanje: string;
+            kilometrajeActual: string;
             servicioId: number;
             puntos: string;
             cliente: string;
@@ -627,6 +503,34 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
             if (nextRank < currentRank) return current;
             return { ...current, status: data.status };
           });
+          if (data.status === "ready_to_prepare" && !preparingRef.current) {
+            const prepareKey = `${session.token}:${data.idCanje}:${data.servicioId}`;
+            if (preparedKeyRef.current !== prepareKey) {
+              preparingRef.current = true;
+              preparedKeyRef.current = prepareKey;
+              void (async () => {
+                try {
+                  await prepareRedemptionTransaction(session.token, session.ownerToken, {
+                    idCanje: data.idCanje,
+                    kilometrajeActual: data.kilometrajeActual,
+                    cliente: data.cliente,
+                    venta: data.venta,
+                    moto: data.moto,
+                    walletAddress: data.walletAddress,
+                    mint: data.mint,
+                    servicioId: data.servicioId,
+                    puntos: data.puntos,
+                  });
+                } catch (error) {
+                  const message = error instanceof Error ? error.message : "No se pudo preparar la transacción Blink.";
+                  setSessionError(message);
+                  toast.error(message);
+                } finally {
+                  preparingRef.current = false;
+                }
+              })();
+            }
+          }
           // Standard Solana Actions wallets broadcast the transaction themselves.
           // The dashboard completes the session only after finding the on-chain receipt.
           if (["waiting_customer_signature", "signed"].includes(data.status) && !sendingRef.current) {
@@ -683,7 +587,7 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
         .catch((error) => toast.error(error instanceof Error ? error.message : "No se pudo consultar el estado del Blink."));
     }, 2000);
     return () => { window.clearInterval(timer); window.clearInterval(poll); };
-  }, [session, client, loadChainData, loadCustomerBalance]);
+  }, [session, client, loadChainData, loadCustomerBalance, prepareRedemptionTransaction]);
 
   const startRedemption = async () => {
     if (cluster === "localnet") { toast.error("Los enlaces Blink requieren una red pública accesible desde el dispositivo del cliente."); return; }
@@ -712,11 +616,10 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
       const tokenBytes = new Uint8Array(32);
       crypto.getRandomValues(tokenBytes);
       const token = Array.from(tokenBytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-      const nonceAddress = await deriveBlinkNonceAddress(connectedAccountAddress, token, selectedServiceRecord.id);
       const response = await fetch("/api/blink-redemption", {
         method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
         body: JSON.stringify({
-          token, nonceAddress,
+          token,
           owner: connectedAccountAddress, concesionario, cliente: selectedCustomer,
           venta: selectedSaleRecord.address, moto: selectedSaleRecord.data.moto,
           clienteNombre: selectedCustomerRecord.data.nombreCliente,
@@ -736,18 +639,6 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
         kilometrajeActual: km.toString(), status: payload.status ?? "waiting_customer_ready",
       });
       setReceipt(null);
-      await authorizeRedemption({
-        token: payload.token,
-        ownerToken: payload.ownerToken,
-        idCanje: idCanje.toString(),
-        kilometrajeActual: km.toString(),
-        cliente: selectedCustomer,
-        venta: selectedSaleRecord.address,
-        moto: selectedSaleRecord.data.moto,
-        walletAddress: wallet,
-        mint,
-        services: services.map((service) => ({ id: service.id, puntos: service.puntos.toString() })),
-      });
     } catch (error) {
       console.error("Service redemption preparation:", error);
       const detail = error instanceof Error ? error.message : "No se pudo preparar el enlace Blink.";

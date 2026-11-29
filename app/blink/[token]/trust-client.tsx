@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useConnectedWallet, useConnect, useDisconnect, useWallets } from "@solana/kit-plugin-wallet/react";
 import { useAppClient } from "../../lib/client-provider";
 import { useCluster } from "../../components/cluster-context";
@@ -48,6 +50,8 @@ function encodeBase64(bytes: Uint8Array) {
 }
 
 export function BlinkTrustClient({ token }: { token: string }) {
+  const router = useRouter();
+  const redirectedRef = useRef(false);
   const client = useAppClient();
   const { cluster, setCluster, clearCluster } = useCluster();
   const wallets = useWallets(client);
@@ -63,6 +67,8 @@ export function BlinkTrustClient({ token }: { token: string }) {
   const [verifiedWalletAddress, setVerifiedWalletAddress] = useState<string | null>(null);
   const [selectedServiceId, setSelectedServiceId] = useState<number | null>(null);
   const [selectingServiceId, setSelectingServiceId] = useState<number | null>(null);
+  const [sessionStatus, setSessionStatus] = useState<string | null>(null);
+  const [connectRequested, setConnectRequested] = useState(false);
   const verificationRef = useRef<string | null>(null);
   const dataCluster = data?.cluster;
 
@@ -179,7 +185,48 @@ export function BlinkTrustClient({ token }: { token: string }) {
       active = false;
       if (verificationRef.current !== connectedAddress) verificationRef.current = null;
     };
-  }, [connectedAddress, dataCluster, cluster, token, client]);
+  }, [connectedAddress, dataCluster, cluster, token, client, connectRequested]);
+
+  useEffect(() => {
+    if (!connected) setConnectRequested(false);
+  }, [connected]);
+
+  useEffect(() => {
+    if (sessionStatus === "waiting_customer_signature" && !redirectedRef.current) {
+      redirectedRef.current = true;
+      const proof = accessToken ? `?proof=${encodeURIComponent(accessToken)}` : "";
+      router.push(`/firmar-blink/${token}${proof}`);
+    }
+  }, [sessionStatus, router, token, accessToken]);
+
+  useEffect(() => {
+    if (!accessToken || selectedServiceId === null) return;
+    if (sessionStatus === "waiting_customer_signature" || sessionStatus === "signed" || sessionStatus === "completed") return;
+    let active = true;
+    const poll = window.setInterval(async () => {
+      try {
+        const response = await fetch(`/api/blink-redemption/${token}`, {
+          cache: "no-store",
+          headers: { "x-wallet-verification": accessToken },
+        });
+        if (!response.ok) return;
+        const payload = await response.json() as { status?: string };
+        if (active && payload.status) setSessionStatus(payload.status);
+      } catch { /* ignore transient polling errors */ }
+    }, 2000);
+    void (async () => {
+      try {
+        const response = await fetch(`/api/blink-redemption/${token}`, {
+          cache: "no-store",
+          headers: { "x-wallet-verification": accessToken },
+        });
+        if (!response.ok) return;
+        const payload = await response.json() as { status?: string };
+        if (active && payload.status) setSessionStatus(payload.status);
+      } catch { /* ignore */ }
+    })();
+    return () => { active = false; window.clearInterval(poll); };
+  }, [accessToken, selectedServiceId, sessionStatus, token]);
 
   const selectService = async (serviceId: number) => {
     if (!accessToken || !connectedAddress || selectingServiceId !== null || selectedServiceId !== null) return;
@@ -192,9 +239,10 @@ export function BlinkTrustClient({ token }: { token: string }) {
         cache: "no-store",
         body: JSON.stringify({ walletAddress: connectedAddress, serviceId }),
       });
-      const payload = await response.json() as { error?: string };
+      const payload = await response.json() as { error?: string; status?: string };
       if (!response.ok) throw new Error(payload.error ?? "No se pudo seleccionar el servicio.");
       setSelectedServiceId(serviceId);
+      setSessionStatus(payload.status ?? "ready_to_prepare");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No se pudo seleccionar el servicio.");
     } finally {
@@ -239,7 +287,7 @@ export function BlinkTrustClient({ token }: { token: string }) {
 
         {error && <p role="alert" className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-900">{error}</p>}
 
-        {!connected ? (
+        {!connected || !connectRequested ? (
           <div className="mt-5 space-y-2">
             <p className="text-xs font-semibold text-[#424950]">Conecta la wallet registrada en este concesionario</p>
             {wallets.length === 0 ? (
@@ -249,7 +297,14 @@ export function BlinkTrustClient({ token }: { token: string }) {
                 <button type="button" onClick={() => window.location.reload()} className="mt-3 rounded-lg border border-[#e2e5e8] bg-white px-3 py-2 text-[10px] font-semibold text-[#424950] hover:bg-[#f7f8fa]">Volver a detectar wallets</button>
               </div>
             ) : wallets.map((wallet) => (
-              <button key={wallet.name} type="button" disabled={connecting} onClick={() => { void connect(wallet).catch((cause) => setError(cause instanceof Error ? cause.message : "No se pudo conectar la wallet.")); }} className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-[#e2e5e8] px-4 py-3 text-left text-xs font-semibold text-[#424950] hover:border-[#e60012] disabled:opacity-50">
+              <button key={wallet.name} type="button" disabled={connecting} onClick={() => {
+                setConnectRequested(true);
+                if (connected && connected.wallet.name === wallet.name) return;
+                void connect(wallet).catch((cause) => {
+                  setConnectRequested(false);
+                  setError(cause instanceof Error ? cause.message : "No se pudo conectar la wallet.");
+                });
+              }} className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-[#e2e5e8] px-4 py-3 text-left text-xs font-semibold text-[#424950] hover:border-[#e60012] disabled:opacity-50">
                 {wallet.icon && <Image src={wallet.icon} alt="" width={24} height={24} unoptimized className="h-6 w-6 rounded-md" />}
                 {wallet.name}
               </button>
@@ -285,7 +340,7 @@ export function BlinkTrustClient({ token }: { token: string }) {
                   <>
                     <p className="mt-2 text-xs font-semibold text-[#252a30]">Moto asociada: {trust.redemption.motorcycle}</p>
                     <p className="mt-2 text-xs font-bold text-[#168354]">Saldo disponible: {BigInt(trust.redemption.pointsBalance).toLocaleString("es-VE")} puntos</p>
-                    <p className="mt-2 text-xs leading-relaxed text-[#68717b]">El concesionario preautorizó todos estos servicios. Elige uno; tu firma autoriza la quema de los puntos indicados.</p>
+                    <p className="mt-2 text-xs leading-relaxed text-[#68717b]">Elige un servicio para canjear. Luego el concesionario preparará la transacción y podrás firmarla desde esta página.</p>
                     <div className="mt-3 space-y-2">
                       {trust.redemption.services
                         .filter((service) => trust.redemption.availableServiceIds.includes(service.id))
@@ -324,7 +379,13 @@ export function BlinkTrustClient({ token }: { token: string }) {
                     </p>
                     <p className="mt-2 text-xs font-semibold text-[#252a30]">Moto asociada: {trust.redemption.motorcycle}</p>
                     <p className="mt-2 text-xs font-bold text-[#168354]">Saldo disponible: {BigInt(trust.redemption.pointsBalance).toLocaleString("es-VE")} puntos</p>
-                    <p className="mt-2 text-xs leading-relaxed text-[#68717b]">Servicio elegido y preautorizado por el concesionario. Tu firma autoriza la quema de los puntos indicados.</p>
+                    <p className="mt-2 text-xs leading-relaxed text-[#68717b]">
+                      {sessionStatus === "waiting_customer_signature"
+                        ? "La transacción está lista. Revisa los detalles y continúa para firmar."
+                        : sessionStatus === "signed" || sessionStatus === "completed"
+                          ? "El canje fue firmado o completado."
+                          : "Servicio elegido. Espera mientras el concesionario prepara la transacción para tu firma…"}
+                    </p>
                   </>
                 )}
                 <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
@@ -336,9 +397,13 @@ export function BlinkTrustClient({ token }: { token: string }) {
             <div className="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[10px] leading-relaxed text-amber-900">
               Firmar autoriza el canje y la quema de puntos. El recibo on-chain demuestra que el canje se registró; no demuestra que el taller ya haya prestado físicamente el servicio.
             </div>
-            <a href={`/firmar-blink/${token}`} target="_blank" rel="noreferrer" className={`mt-5 flex w-full items-center justify-center rounded-lg px-4 py-3 text-xs font-bold text-white ${selectedServiceId === null ? "pointer-events-none bg-[#9ca3af]" : "bg-[#e60012] hover:bg-[#c90010]"}`}>
-              {selectedServiceId === null ? "Elige un servicio para continuar" : "Firmar en esta página"}
-            </a>
+            <Link href={`/firmar-blink/${token}${accessToken ? `?proof=${encodeURIComponent(accessToken)}` : ""}`} className={`mt-5 flex w-full items-center justify-center rounded-lg px-4 py-3 text-xs font-bold text-white ${sessionStatus !== "waiting_customer_signature" ? "pointer-events-none bg-[#9ca3af]" : "bg-[#e60012] hover:bg-[#c90010]"}`}>
+              {selectedServiceId === null
+                ? "Elige un servicio para continuar"
+                : sessionStatus === "waiting_customer_signature"
+                  ? "Continuar a firmar"
+                  : "Esperando preparación del concesionario…"}
+            </Link>
           </>
         ) : (
           <>

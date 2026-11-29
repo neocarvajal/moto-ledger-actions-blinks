@@ -24,7 +24,7 @@ export async function POST(request: Request) {
       !isRedemptionAddress(body.moto) ||
       !isRedemptionAddress(body.walletAddress) ||
       !isRedemptionAddress(body.mint) ||
-      !isRedemptionAddress(body.nonceAddress) ||
+      (body.nonceAddress !== undefined && body.nonceAddress !== "" && !isRedemptionAddress(body.nonceAddress)) ||
       typeof body.clienteNombre !== "string" || !body.clienteNombre.trim() || body.clienteNombre.length > 120 ||
       typeof body.clienteCedula !== "string" || !body.clienteCedula.trim() || body.clienteCedula.length > 32 ||
       typeof body.servicioNombre !== "string" || !body.servicioNombre.trim() || body.servicioNombre.length > 100 ||
@@ -57,7 +57,7 @@ export async function POST(request: Request) {
       clienteCedula: body.clienteCedula.trim(),
       walletAddress: body.walletAddress,
       mint: body.mint,
-      nonceAddress: body.nonceAddress,
+      nonceAddress: typeof body.nonceAddress === "string" ? body.nonceAddress : "",
       catalogServices: body.catalogServices as { id: number; nombre: string; descripcion: string; puntos: string }[],
       servicioId: body.servicioId,
       servicioNombre: body.servicioNombre.trim(),

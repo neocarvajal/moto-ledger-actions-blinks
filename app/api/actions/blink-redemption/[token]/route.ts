@@ -116,9 +116,17 @@ export async function POST(
       return json({ error: "El saldo de puntos cambió y ya no alcanza para este servicio." }, 409);
     }
 
-    const { transaction, nonceAccountAddress } = await decodeDurableNonceTransaction(session.transaction);
-    if (nonceAccountAddress !== session.nonceAddress) {
-      return json({ error: "La transacción no usa el nonce durable autorizado para este enlace." }, 409);
+    // Support both legacy durable-nonce and real-time blockhash transactions.
+    let transaction: Awaited<ReturnType<typeof decodeDurableNonceTransaction>>["transaction"];
+    try {
+      const decoded = await decodeDurableNonceTransaction(session.transaction);
+      transaction = decoded.transaction;
+      if (session.nonceAddress && decoded.nonceAccountAddress !== session.nonceAddress) {
+        return json({ error: "La transacción no usa el nonce durable autorizado para este enlace." }, 409);
+      }
+    } catch {
+      const { getBase64Encoder, getTransactionDecoder } = await import("@solana/kit");
+      transaction = getTransactionDecoder().decode(getBase64Encoder().encode(session.transaction));
     }
     if (
       !hasSignature(transaction.signatures[address(session.owner)]) ||
