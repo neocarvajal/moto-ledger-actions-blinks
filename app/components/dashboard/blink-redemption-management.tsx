@@ -20,6 +20,7 @@ import {
   type TransactionSigner,
 } from "@solana/kit";
 import { useConnectedWallet } from "@solana/kit-plugin-wallet/react";
+import { createSignerFromWalletAccount } from "@solana/wallet-account-signer";
 import { TOKEN_2022_PROGRAM_ADDRESS } from "@solana-program/token-2022";
 import {
   SYSTEM_PROGRAM_ADDRESS,
@@ -95,7 +96,27 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
   const client = useAppClient();
   const connected = useConnectedWallet(client);
   const connectedAccountAddress = connected?.account.address;
-  const connectedSigner = connected?.signer;
+  const connectedSigner = useMemo(() => {
+    const baseSigner = connected?.signer;
+    const account = connected?.account as ({ chains?: readonly string[]; address?: string } & Record<string, unknown>) | undefined;
+    if (!baseSigner || !account?.chains) return baseSigner;
+    if (account.chains[0] === "solana:devnet") return baseSigner;
+    if (!account.chains.includes("solana:devnet")) return baseSigner;
+    try {
+      const reorderedAccount = new Proxy(account, {
+        get(target, prop, receiver) {
+          if (prop === "chains") {
+            return ["solana:devnet", ...target.chains!.filter((c) => c !== "solana:devnet")];
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+      return createSignerFromWalletAccount(reorderedAccount as never, "solana:devnet");
+    } catch (error) {
+      console.warn("No se pudo reordenar chains del signer; usando signer original:", error);
+      return baseSigner;
+    }
+  }, [connected?.account, connected?.signer]);
   const { cluster, declaredCluster } = useCluster();
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [sales, setSales] = useState<Sale[]>([]);
