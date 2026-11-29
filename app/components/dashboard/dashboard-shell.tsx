@@ -18,6 +18,7 @@ const navigation = [
   { id: "services", label: "Servicios", icon: "⚙" },
   { id: "warranties", label: "Garantías", icon: "◇", group: "POSVENTA", disabled: true },
   { id: "claims", label: "Reclamaciones", icon: "▤" },
+  { id: "redemptions", label: "Canjes con Blinks", icon: "↗", group: "POSVENTA" },
 ] as const;
 
 const pageCopy: Record<string, { title: string; description: string }> = {
@@ -52,6 +53,10 @@ const pageCopy: Record<string, { title: string; description: string }> = {
   claims: {
     title: "Reclamaciones",
     description: "Solicitudes de garantía y su estado de atención.",
+  },
+  redemptions: {
+    title: "Canjes con Blinks",
+    description: "Genera solicitudes de canje de puntos y comparte el Blink con el cliente para que lo autorice desde su wallet.",
   },
   settings: {
     title: "Configuración",
@@ -274,8 +279,8 @@ export function DashboardShell() {
             <NetworkStatusBadge />
           </div>
 
-          <div className={active === "motorcycles" || active === "customers" || active === "sales" || active === "recognitions" || active === "services" || active === "loyalty" || active === "settings" ? "" : "hidden"}><DealershipWorkspace activeModule={active} onNavigate={setActive} /></div>
-          {active !== "motorcycles" && active !== "customers" && active !== "sales" && active !== "recognitions" && active !== "services" && active !== "loyalty" && active !== "settings" && <EmptySection title={page.title} />}
+          <div className={active === "motorcycles" || active === "customers" || active === "sales" || active === "recognitions" || active === "services" || active === "loyalty" || active === "settings" || active === "redemptions" ? "" : "hidden"}><DealershipWorkspace activeModule={active} onNavigate={setActive} /></div>
+          {active !== "motorcycles" && active !== "customers" && active !== "sales" && active !== "recognitions" && active !== "services" && active !== "loyalty" && active !== "settings" && active !== "redemptions" && <EmptySection title={page.title} />}
 
           <footer className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-[#e9ebee] pt-4 text-[9px] text-[#a0a6ad]">
             <span>MOTOLEDGER · GESTIÓN DE CONCESIONARIOS</span>
