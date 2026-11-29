@@ -5,6 +5,8 @@ import {
   getTransactionDecoder,
 } from "@solana/kit";
 import { getServiceRedemptionSession } from "../../../../../lib/service-redemption-store";
+import { createAppClient } from "../../../../../lib/solana-client";
+import { validateRedemptionIntentOnChain } from "../../../../../lib/service-redemption-chain-validation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,6 +44,10 @@ export async function GET(
       return json({ error: "Este canje no está disponible." }, 404);
     }
 
+    const chain = createAppClient(session.cluster);
+    const { service } = await validateRedemptionIntentOnChain(chain, session);
+    const dealer = await chain.registro.accounts.concesionario.fetch(address(session.concesionario));
+
     const endpoint = new URL(request.url);
     endpoint.search = "";
     const actionUrl = endpoint.toString();
@@ -51,7 +57,7 @@ export async function GET(
       type: "action",
       icon: `${baseUrl}/og-image.png`,
       title: `Canjear ${session.servicioNombre} · MotoLedger`,
-      description: `Canje de ${session.puntos} puntos en ${session.concesionario}. Revisa el concesionario, el servicio y la wallet vinculada antes de firmar.`,
+      description: `Canje de ${session.puntos} puntos en ${dealer.data.nombreConcesionario}. Revisa el concesionario, el servicio y la wallet vinculada antes de firmar.`,
       label: "Autorizar canje",
       disabled: session.status !== "waiting_customer_signature" || !session.transaction,
       links: {
@@ -67,6 +73,7 @@ export async function GET(
       // Public verification context only. Never expose the customer's full ID.
       trust: {
         dealership: {
+          name: dealer.data.nombreConcesionario,
           account: session.concesionario,
           owner: session.owner,
         },
@@ -78,7 +85,7 @@ export async function GET(
           wallet: session.walletAddress,
         },
         redemption: {
-          service: session.servicioNombre,
+          service: service.nombre,
           points: session.puntos,
           mileageKm: session.kilometrajeActual,
           mint: session.mint,
@@ -116,6 +123,9 @@ export async function POST(
     if (body.account !== session.walletAddress) {
       return json({ error: "La wallet conectada no coincide con la wallet vinculada al cliente en MotoLedger." }, 403);
     }
+
+    const chain = createAppClient(session.cluster);
+    await validateRedemptionIntentOnChain(chain, session);
 
     const transaction = getTransactionDecoder().decode(
       getBase64Encoder().encode(session.transaction),
