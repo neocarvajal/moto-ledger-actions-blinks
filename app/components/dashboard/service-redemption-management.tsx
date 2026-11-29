@@ -303,55 +303,59 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
 
   useEffect(() => {
     let active = true;
-    if (!catalogReady || !mint || customers.length === 0 || sales.length === 0 || services.length === 0) {
-      setOpportunities([]);
-      return;
-    }
-    setLoadingOpportunities(true);
-    void (async () => {
-      const rows: Opportunity[] = [];
-      const nowSeconds = BigInt(Math.floor(Date.now() / 1000));
-      for (const sale of sales) {
-        const customer = customers.find((item) => item.address === sale.data.cliente);
-        if (!customer) continue;
-        try {
-          const [walletPda] = await deriveWalletClientePda(address(customer.address));
-          const walletAccount = await client.registro.accounts.walletCliente.fetch(walletPda);
-          if (walletAccount.data.cliente !== customer.address) continue;
-          const linkedWallet = walletAccount.data.wallet;
-          const [ata] = await deriveToken2022Ata(address(linkedWallet), address(mint));
-          const tokenInfo = await client.rpc.getAccountInfo(ata, { encoding: "base64" }).send();
-          let customerBalance = 0n;
-          if (tokenInfo.value) {
-            const tokenBalance = await client.rpc.getTokenAccountBalance(ata).send();
-            customerBalance = BigInt(tokenBalance.value.amount);
-          }
-          const moto = await client.registro.accounts.moto.fetch(address(sale.data.moto));
-          if (moto.data.concesionario !== concesionario || moto.data.garantia === undefined) continue;
-          const warranty = await client.registro.accounts.garantia.fetch(address(moto.data.garantia));
-          if (warranty.data.moto !== sale.data.moto || warranty.data.concesionario !== concesionario) continue;
-          const currentMileage = await fetchLatestMotorcycleMileage(client, address(sale.data.moto), address(concesionario));
-          const warrantyActive = warranty.data.estado === EstadoGarantia.Activa &&
-            nowSeconds <= warranty.data.fechaVencimiento &&
-            currentMileage <= warranty.data.kilometrajeMaximo;
-          rows.push({
-            customerAddress: customer.address,
-            customerName: customer.data.nombreCliente,
-            saleAddress: sale.address,
-            motoAddress: sale.data.moto,
-            model: `${moto.data.marca} ${moto.data.modelo}`,
-            mileage: currentMileage,
-            warrantyActive,
-            wallet: linkedWallet,
-            balance: customerBalance,
-          });
-        } catch (error) {
-          console.warn("Blink eligibility check failed:", sale.address, error);
-        }
+    const ready = catalogReady && Boolean(mint) && customers.length > 0 && sales.length > 0 && services.length > 0;
+    const timer = window.setTimeout(() => {
+      if (!ready) {
+        setOpportunities([]);
+        setLoadingOpportunities(false);
+        return;
       }
-      if (active) setOpportunities(rows.filter((item) => item.balance > 0n && !item.warrantyActive && Boolean(item.wallet)));
-    })().finally(() => { if (active) setLoadingOpportunities(false); });
-    return () => { active = false; };
+      setLoadingOpportunities(true);
+      void (async () => {
+        const rows: Opportunity[] = [];
+        const nowSeconds = BigInt(Math.floor(Date.now() / 1000));
+        for (const sale of sales) {
+          const customer = customers.find((item) => item.address === sale.data.cliente);
+          if (!customer) continue;
+          try {
+            const [walletPda] = await deriveWalletClientePda(address(customer.address));
+            const walletAccount = await client.registro.accounts.walletCliente.fetch(walletPda);
+            if (walletAccount.data.cliente !== customer.address) continue;
+            const linkedWallet = walletAccount.data.wallet;
+            const [ata] = await deriveToken2022Ata(address(linkedWallet), address(mint!));
+            const tokenInfo = await client.rpc.getAccountInfo(ata, { encoding: "base64" }).send();
+            let customerBalance = 0n;
+            if (tokenInfo.value) {
+              const tokenBalance = await client.rpc.getTokenAccountBalance(ata).send();
+              customerBalance = BigInt(tokenBalance.value.amount);
+            }
+            const moto = await client.registro.accounts.moto.fetch(address(sale.data.moto));
+            if (moto.data.concesionario !== concesionario || moto.data.garantia === undefined) continue;
+            const warranty = await client.registro.accounts.garantia.fetch(address(moto.data.garantia));
+            if (warranty.data.moto !== sale.data.moto || warranty.data.concesionario !== concesionario) continue;
+            const currentMileage = await fetchLatestMotorcycleMileage(client, address(sale.data.moto), address(concesionario));
+            const warrantyActive = warranty.data.estado === EstadoGarantia.Activa &&
+              nowSeconds <= warranty.data.fechaVencimiento &&
+              currentMileage <= warranty.data.kilometrajeMaximo;
+            rows.push({
+              customerAddress: customer.address,
+              customerName: customer.data.nombreCliente,
+              saleAddress: sale.address,
+              motoAddress: sale.data.moto,
+              model: `${moto.data.marca} ${moto.data.modelo}`,
+              mileage: currentMileage,
+              warrantyActive,
+              wallet: linkedWallet,
+              balance: customerBalance,
+            });
+          } catch (error) {
+            console.warn("Blink eligibility check failed:", sale.address, error);
+          }
+        }
+        if (active) setOpportunities(rows.filter((item) => item.balance > 0n && !item.warrantyActive && Boolean(item.wallet)));
+      })().finally(() => { if (active) setLoadingOpportunities(false); });
+    }, 0);
+    return () => { active = false; window.clearTimeout(timer); };
   }, [client, catalogReady, mint, customers, sales, services, concesionario]);
 
   const prepareRedemptionTransaction = useCallback(async (token: string, idCanjeValue: string, serviceId: number) => {
