@@ -131,7 +131,7 @@ export function BlinkTrustClient({ token }: { token: string }) {
           throw new Error(challenge.error ?? "Esta wallet no está vinculada al cliente de la solicitud.");
         }
 
-            const signature = await client.wallet.signMessage(
+        const signature = await client.wallet.signMessage(
           new TextEncoder().encode(challenge.message),
         );
         if (!signature) throw new Error("La wallet no devolvió la firma de verificación.");
