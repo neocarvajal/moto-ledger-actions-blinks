@@ -40,5 +40,15 @@ export async function validateRedemptionIntentOnChain(client: AppClient, intent:
   ) {
     throw new Error("La solicitud no coincide con los datos actuales del concesionario en Solana. No firmes esta transacción.");
   }
-  return { service, mint: program.data.mint, wallet: linkedWallet.data.wallet };
+  return {
+    service,
+    services: catalog.data.servicios.filter((item) => item.activo).map((item) => ({
+      id: item.id,
+      nombre: item.nombre,
+      descripcion: item.descripcion,
+      puntos: item.puntos.toString(),
+    })),
+    mint: program.data.mint,
+    wallet: linkedWallet.data.wallet,
+  };
 }
