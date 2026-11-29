@@ -139,7 +139,7 @@ export async function markServiceRedemptionWalletVerified(token: string, wallet:
     `${redisKey(token)}:verified:${wallet}`,
     "1",
     "EX",
-    "60"
+    String(SESSION_TTL_SECONDS)
   );
 }
 
