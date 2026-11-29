@@ -39,18 +39,19 @@ export async function POST(request: Request, context: { params: Promise<{ token:
       return NextResponse.json({ error: "El servicio cambió o dejó de estar disponible en el catálogo. Actualiza el enlace con el concesionario." }, { status: 409 });
     }
 
+    const candidate = {
+      ...session,
+      servicioId: selected.id,
+      servicioNombre: selected.nombre,
+      puntos: selected.puntos,
+      status: "ready_to_prepare" as const,
+    };
+    await validateRedemptionIntentOnChain(chain, candidate);
     const updated = await updateServiceRedemptionSession(token, (currentSession) => {
       if (currentSession.status !== "waiting_customer_ready") throw new Error("La solicitud ya fue utilizada.");
-      return {
-        ...currentSession,
-        servicioId: selected.id,
-        servicioNombre: selected.nombre,
-        puntos: selected.puntos,
-        status: "ready_to_prepare",
-      };
+      return candidate;
     });
     if (!updated) return NextResponse.json({ error: "La solicitud expiró." }, { status: 404 });
-    await validateRedemptionIntentOnChain(chain, updated);
 
     return NextResponse.json({ status: updated.status, serviceId: updated.servicioId }, {
       headers: { "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0", Pragma: "no-cache" },
