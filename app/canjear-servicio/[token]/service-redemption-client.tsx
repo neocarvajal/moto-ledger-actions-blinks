@@ -164,6 +164,23 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
   }, [session?.walletRequired, connectedWalletAddress, token, client]);
 
   useEffect(() => {
+    if (connectedWalletAddress || !accessToken) return;
+    setAccessToken(null);
+    verificationRef.current = null;
+    readyRequestedRef.current = null;
+    let active = true;
+    void fetch(`/api/service-redemption/${token}`, { cache: "no-store" })
+      .then(async (response) => {
+        const publicSession = await response.json() as Session;
+        if (response.ok && active) setSession(publicSession);
+      })
+      .catch(() => {
+        if (active) setSession(null);
+      });
+    return () => { active = false; };
+  }, [connectedWalletAddress, accessToken, token]);
+
+  useEffect(() => {
     if (
       sessionStatus !== "waiting_customer_ready" ||
       !accessToken ||
