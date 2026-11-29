@@ -75,6 +75,10 @@ function parseMileage(value: string) {
   return BigInt(value);
 }
 
+function errorDetail(value: unknown) {
+  return JSON.stringify(value, (_key, item) => typeof item === "bigint" ? item.toString() : item);
+}
+
 export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }: { concesionario: string; nombreConcesionario: string }) {
   const client = useAppClient();
   const connected = useConnectedWallet(client);
@@ -102,7 +106,6 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
   const [session, setSession] = useState<RedemptionSession | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [receipt, setReceipt] = useState<Receipt | null>(null);
-  const [showBlinkModal, setShowBlinkModal] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const sendingRef = useRef(false);
@@ -115,7 +118,7 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
   const selectedServiceRecord = services.find((item) => String(item.id) === selectedService) ?? null;
 
   useEffect(() => {
-    if (!showBlinkModal && !showCancelConfirm) return;
+    if (!showCancelConfirm) return;
     const previousBodyOverflow = document.body.style.overflow;
     const previousDocumentOverflow = document.documentElement.style.overflow;
     document.body.style.overflow = "hidden";
@@ -124,7 +127,7 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
       document.body.style.overflow = previousBodyOverflow;
       document.documentElement.style.overflow = previousDocumentOverflow;
     };
-  }, [showBlinkModal, showCancelConfirm]);
+  }, [showCancelConfirm]);
 
   const loadChainData = useCallback(async () => {
     if (!connectedAccountAddress) {
@@ -430,7 +433,7 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
     ).send();
     if (simulated.value.err) {
       const logs = simulated.value.logs?.slice(-6).join(" | ");
-      throw new Error(`La simulación en Solana falló: ${JSON.stringify(simulated.value.err)}${logs ? ` · ${logs}` : ""}`);
+      throw new Error(`La simulación en Solana falló: ${errorDetail(simulated.value.err)}${logs ? ` · ${logs}` : ""}`);
     }
 
     const message = buildMessage(await buildInstruction(ownerSigner), ownerSigner);
@@ -461,7 +464,6 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
       setNow(timestamp);
       if (session.expiresAt <= timestamp) {
         setSession(null);
-        setShowBlinkModal(false);
         setSessionError("El enlace Blink expiró. Genera uno nuevo para continuar.");
       }
     }, 1000);
@@ -605,7 +607,7 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
       nowSeconds <= activeSaleDetails.garantia.fechaVencimiento && km <= activeSaleDetails.garantia.kilometrajeMaximo;
     if (warrantyCovered) { toast.error("Este servicio aún está cubierto por la garantía. No se deben consumir puntos."); return; }
 
-    setBusy(true); setSessionError(null); setShowBlinkModal(true); preparingRef.current = false;
+    setBusy(true); setSessionError(null); preparingRef.current = false;
     try {
       const entropy = new Uint32Array(1);
       crypto.getRandomValues(entropy);
@@ -736,90 +738,29 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
 
       <button type="button" onClick={() => void startRedemption()} disabled={!catalogReady || busy || loading || checking || !selectedCustomer || !selectedSale || !selectedService || !wallet || balance === null || balance <= 0n || !activeSaleDetails || !mileage || Boolean(session)} className="mt-4 w-full rounded-lg bg-[#e60012] px-4 py-3 text-[11px] font-bold text-white hover:bg-[#c90010] disabled:cursor-not-allowed disabled:opacity-50">{busy ? "Generando enlace…" : "Generar enlace Blink para el cliente"}</button>
 
-      {showBlinkModal && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto overscroll-contain bg-[#171b20]/55 p-4 backdrop-blur-md">
-          <section role="dialog" aria-modal="true" aria-labelledby="service-redemption-link-title" className="my-auto max-h-[92vh] w-full max-w-2xl touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-[#e9ebee] bg-white shadow-2xl">
-            <div className="flex items-start justify-between border-b border-[#eff0f2] px-5 py-4 sm:px-6">
-              <div>
-                <p className="text-[9px] font-bold tracking-[0.16em] text-[#e60012]">FIDELIZACIÓN · TOKEN-2022</p>
-                <h2 id="service-redemption-link-title" className="mt-1 text-[17px] font-bold text-[#252a30]">Compartir enlace Blink</h2>
-                <p className="mt-1 text-[10px] text-[#858d96]">{selectedCustomerRecord?.data.nombreCliente ?? "Cliente"} · Catálogo de servicios del concesionario</p>
-              </div>
-              <button type="button" onClick={() => {
-                if (receipt || ["waiting_customer_signature", "signed"].includes(session?.status ?? "")) {
-                  setShowBlinkModal(false);
-                  return;
-                }
-                setShowCancelConfirm(true);
-              }} aria-label="Cerrar solicitud de canje" className="rounded-lg border border-[#e2e5e8] px-3 py-1.5 text-[12px] text-[#68717b] hover:bg-[#f7f8fa]">✕</button>
+      {session && (
+        <section className="mt-4 rounded-xl border border-[#e9ebee] bg-[#fafbfc] p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-[9px] font-bold tracking-[0.16em] text-[#e60012]">ENLACE BLINK · REFERIDO</p>
+              <h4 className="mt-1 text-[12px] font-bold text-[#252a30]">Enlace listo para enviar por WhatsApp</h4>
+              <p className="mt-1 text-[10px] text-[#858d96]">{selectedCustomerRecord?.data.nombreCliente ?? "Cliente"} · {selectedServiceRecord?.nombre ?? "Servicio"} · {selectedServiceRecord ? selectedServiceRecord.puntos.toLocaleString("es-VE") : "—"} puntos</p>
             </div>
-            {receipt ? (
-              <div className="p-8 text-center">
-                <div className="relative mx-auto flex h-20 w-20 items-center justify-center">
-                  <span className="absolute inset-0 animate-ping rounded-full bg-[#d8f4e4] opacity-60" />
-                  <span className="relative flex h-16 w-16 animate-bounce items-center justify-center rounded-full bg-[#e7f8ee] text-3xl font-bold text-[#168354]">✓</span>
-                </div>
-                <h3 className="mt-5 text-lg font-bold text-[#252a30]">¡Canje confirmado correctamente!</h3>
-                <p className="mt-2 text-[11px] leading-relaxed text-[#68717b]">La transacción fue confirmada en Solana, el recibo on-chain fue verificado y los puntos se quemaron correctamente.</p>
-                <div className="mx-auto mt-5 max-w-md rounded-xl border border-[#e8ecef] bg-[#fafbfc] p-4 text-left">
-                  <p className="text-[9px] font-bold tracking-wider text-[#9299a1]">CANJE COMPLETADO</p>
-                  <p className="mt-1 text-[12px] font-semibold text-[#252a30]">{selectedServiceRecord?.nombre ?? "Servicio"}</p>
-                  <p className="mt-1 text-[10px] text-[#68717b]">{receipt.points.toLocaleString("es-VE")} puntos quemados · {selectedCustomerRecord?.data.nombreCliente ?? "Cliente"}</p>
-                  <p className="mt-3 break-all font-mono text-[9px] text-[#68717b]">Recibo: {receipt.address}</p>
-                </div>
-                {receipt.signature && <a className="mt-4 inline-block break-all text-[10px] font-semibold text-[#168354] underline" href={`https://explorer.solana.com/tx/${receipt.signature}?cluster=${cluster === "mainnet" ? "mainnet-beta" : cluster}`} target="_blank" rel="noopener noreferrer">Ver transacción en Solana Explorer ↗</a>}
-                <p className="mt-4 text-[10px] text-[#68717b]">El proceso finalizó. Ya puedes cerrar esta ventana.</p>
-                <button type="button" onClick={() => setShowBlinkModal(false)} className="mt-5 rounded-lg bg-[#252a30] px-5 py-2.5 text-[10px] font-semibold text-white">Cerrar ventana</button>
-              </div>
-            ) : !session ? (
-              <div className="p-8 text-center">
-                <div className="mx-auto h-9 w-9 animate-spin rounded-full border-2 border-[#f2c6ca] border-t-[#e60012]" />
-                <p className="mt-4 text-[12px] font-semibold text-[#252a30]">{busy ? "Preparando solicitud segura…" : "No se pudo preparar la solicitud"}</p>
-                {sessionError && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-[10px] text-red-700">{sessionError}</p>}
-                {sessionError && <button type="button" onClick={() => { setShowBlinkModal(false); setSessionError(null); }} className="mt-4 rounded-lg border border-[#e2e5e8] px-4 py-2 text-[10px] font-semibold text-[#424950]">Cerrar</button>}
-              </div>
-            ) : (
-              <div className="grid gap-6 p-5 sm:grid-cols-[190px_1fr] sm:p-6">
-                <div className="flex flex-col items-center">
-                  <div className="w-full rounded-xl border border-[#e9ebee] bg-[#fafbfc] p-4 text-center">
-                    <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-white text-[#e60012] shadow-sm"><span className="text-2xl">↗</span></div>
-                    <p className="mt-3 text-[10px] font-bold text-[#252a30]">Enlace Blink listo para compartir</p>
-                    <p className="mt-2 break-all text-[9px] text-[#68717b]">{session.url}</p>
-                    <button type="button" onClick={() => { void navigator.clipboard.writeText(session.url).then(() => toast.success("Enlace Blink copiado."), () => toast.error("No se pudo copiar el enlace.")); }} className="mt-3 w-full rounded-lg bg-[#e60012] px-3 py-2.5 text-[10px] font-bold text-white">Copiar enlace</button>
-                    <a href={session.url} target="_blank" rel="noreferrer" className="mt-2 inline-block text-[10px] font-semibold text-[#d90011] underline">Abrir Blink ↗</a>
-                  </div>
-                </div>
-                <div className="min-w-0">
-                  <p className="text-[11px] leading-relaxed text-[#737b84]">El cliente abre el enlace, verifica la wallet vinculada, elige un servicio del catálogo y firma. La wallet transmite la transacción; el concesionario supervisa y verifica el recibo directamente en Solana.</p>
-                  <div className="mt-4 space-y-3">
-                    <div className="rounded-lg border border-[#ccebd9] bg-[#f3fbf6] p-3">
-                      <p className="text-[9px] font-bold tracking-wider text-[#168354]">1 · SOLICITUD DE CANJE</p>
-                      <p className="mt-1 text-[10px] font-semibold text-[#424950]">El cliente elegirá el servicio y los puntos que desea canjear desde el catálogo.</p>
-                    </div>
-                    <div className={`rounded-lg border p-3 ${session.status === "signed" ? "border-[#ccebd9] bg-[#f3fbf6]" : "border-[#e9ebee] bg-[#fafbfc]"}`}>
-                      <p className="text-[9px] font-bold tracking-wider text-[#9299a1]">2 · FIRMA DEL CLIENTE</p>
-                      <p className="mt-1 text-[10px] font-semibold text-[#424950]">{session.status === "signed" ? "Firma recibida correctamente." : session.status === "waiting_customer_signature" ? "Transacción nueva preparada. Esperando la firma del cliente…" : session.status === "ready_to_prepare" ? "Wallet del cliente detectada. Preparando transacción nueva…" : "Esperando que el cliente abra el enlace y conecte su wallet…"}</p>
-                    </div>
-                    <div className={`rounded-lg border p-3 ${receipt ? "border-[#ccebd9] bg-[#f3fbf6]" : "border-[#e9ebee] bg-[#fafbfc]"}`}>
-                      <p className="text-[9px] font-bold tracking-wider text-[#9299a1]">3 · CONFIRMACIÓN EN SOLANA</p>
-                      <p className="mt-1 text-[10px] font-semibold text-[#424950]">{receipt ? "Canje confirmado y recibo verificado en blockchain." : "Pendiente de envío y confirmación on-chain."}</p>
-                    </div>
-                  </div>
-                  <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[10px] leading-relaxed text-amber-900">
-                    La transacción se prepara únicamente después de que el cliente selecciona un servicio y verifica su wallet. Así, el blockhash comienza a contar justo antes de solicitar la firma. Si el cliente tarda y la transacción caduca, puedes generar otra con este mismo enlace sin cancelar el canje.
-                  </div>
-                  {sessionError && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-[10px] leading-relaxed text-red-700">{sessionError}</p>}
-                  {session.status === "waiting_customer_signature" && !receipt && (
-                    <button type="button" onClick={() => void reprepareTransaction()} disabled={repreparing} className="mt-3 inline-flex items-center gap-2 rounded-lg border border-[#e2e5e8] bg-white px-4 py-2.5 text-[10px] font-bold text-[#424950] hover:bg-[#f7f8fa] disabled:cursor-not-allowed disabled:opacity-50">
-                      {repreparing ? "Preparando…" : "Preparar transacción nueva en este enlace"}
-                    </button>
-                  )}
-                  {receipt && <button type="button" onClick={() => setShowBlinkModal(false)} className="mt-4 rounded-lg bg-[#252a30] px-4 py-2.5 text-[10px] font-semibold text-white">Cerrar ventana</button>}
-                  {!receipt && <button type="button" onClick={() => setShowCancelConfirm(true)} disabled={session.status === "waiting_customer_signature" || session.status === "signed"} className="mt-4 inline-flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-[10px] font-bold text-red-700 shadow-sm transition hover:border-red-300 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50">Cancelar proceso y cerrar</button>}
-                </div>
-              </div>
+            <span className="rounded-full bg-white px-3 py-1 text-[10px] font-bold text-[#424950]">{session.status === "waiting_customer_ready" ? "Esperando que el cliente abra el enlace" : session.status === "ready_to_prepare" ? "Preparando transacción" : session.status === "waiting_customer_signature" ? "Esperando firma del cliente" : session.status === "signed" ? "Firma recibida" : session.status === "completed" ? "Completado" : "Cancelado"}</span>
+          </div>
+          <p className="mt-3 break-all rounded-lg border border-[#e2e5e8] bg-white p-3 font-mono text-[10px] text-[#424950]">{session.url}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" onClick={() => { void navigator.clipboard.writeText(session.url).then(() => toast.success("Enlace Blink copiado."), () => toast.error("No se pudo copiar el enlace.")); }} className="rounded-lg bg-[#e60012] px-4 py-2.5 text-[10px] font-bold text-white">Copiar enlace</button>
+            <a href={session.url} target="_blank" rel="noreferrer" className="rounded-lg border border-[#e2e5e8] bg-white px-4 py-2.5 text-[10px] font-bold text-[#424950] hover:bg-[#f7f8fa]">Abrir Blink ↗</a>
+            {session.status === "waiting_customer_signature" && !receipt && (
+              <button type="button" onClick={() => void reprepareTransaction()} disabled={repreparing} className="rounded-lg border border-[#e2e5e8] bg-white px-4 py-2.5 text-[10px] font-bold text-[#424950] hover:bg-[#f7f8fa] disabled:cursor-not-allowed disabled:opacity-50">{repreparing ? "Preparando…" : "Preparar transacción nueva en este enlace"}</button>
             )}
-          </section>
+            {!receipt && <button type="button" onClick={() => setShowCancelConfirm(true)} disabled={session.status === "waiting_customer_signature" || session.status === "signed"} className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-[10px] font-bold text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50">Cancelar enlace</button>}
+          </div>
+          {sessionError && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-[10px] leading-relaxed text-red-700">{sessionError}</p>}
+          <p className="mt-3 text-[10px] leading-relaxed text-[#68717b]">Comparte este enlace cuando quieras. El concesionario no necesita quedarse en la pantalla: el cliente abre el enlace, verifica su wallet, elige el servicio y firma. La aplicación verifica el recibo en Solana y actualiza el estado aquí.</p>
+        </section>
+      )}
           {showCancelConfirm && (
             <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#171b20]/65 p-4 backdrop-blur-sm">
               <section role="alertdialog" aria-modal="true" aria-labelledby="cancel-service-redemption-title" className="w-full max-w-md overflow-hidden rounded-2xl border border-red-100 bg-white shadow-2xl">
@@ -838,7 +779,7 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
                           const payload = await response.json() as { error?: string };
                           if (!response.ok) throw new Error(payload.error ?? "No se pudo cancelar el enlace.");
                         }
-                        setSession(null); setShowCancelConfirm(false); setShowBlinkModal(false); setSessionError(null);
+                        setSession(null); setShowCancelConfirm(false); setSessionError(null);
                       } catch (error) { toast.error(error instanceof Error ? error.message : "No se pudo cancelar el enlace Blink."); }
                     })(); }} className="rounded-lg bg-red-600 px-4 py-2.5 text-[10px] font-bold text-white hover:bg-red-700">Sí, cancelar solicitud</button>
                   </div>
@@ -846,8 +787,6 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
               </section>
             </div>
           )}
-        </div>
-      )}
 
 
 
