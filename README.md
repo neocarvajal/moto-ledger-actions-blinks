@@ -96,7 +96,7 @@ assets/                                        # Capturas y recursos visuales
 - La firma se verifica criptográficamente con Ed25519.
 - Después de verificar, el servidor vuelve a consultar las cuentas on-chain y valida la intención del canje.
 - La credencial temporal de acceso se consume al solicitar la transacción mediante el POST de la Action.
-- La transacción entregada al cliente debe conservar la autorización del concesionario y permanecer pendiente de la firma del cliente.
+- La transacción entregada al cliente debe conservar la autorización del concesionario y permanecer pendiente de la firma del cliente. La wallet compatible transmite la transacción; el dashboard no suplanta la firma ni vuelve a enviarla.
 - Las sesiones de Blink tienen una duración máxima de cinco minutos.
 - El enlace público no contiene el token privado de control del concesionario. El dashboard utiliza una credencial de propietario separada para consultar el estado y cancelar la sesión.
 - El cliente solo puede seleccionar una opción por enlace; la selección y el saldo se revalidan antes de preparar la transacción.
