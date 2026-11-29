@@ -24,6 +24,13 @@ export async function POST(request: Request) {
       typeof body.clienteCedula !== "string" || !body.clienteCedula.trim() || body.clienteCedula.length > 32 ||
       typeof body.servicioNombre !== "string" || !body.servicioNombre.trim() || body.servicioNombre.length > 100 ||
       typeof body.puntos !== "string" || !/^\d+$/.test(body.puntos) ||
+      !Array.isArray(body.catalogServices) || body.catalogServices.length === 0 || body.catalogServices.length > 255 ||
+      body.catalogServices.some((item) => !item || typeof item !== "object" ||
+        typeof (item as Record<string, unknown>).id !== "number" ||
+        typeof (item as Record<string, unknown>).nombre !== "string" ||
+        typeof (item as Record<string, unknown>).descripcion !== "string" ||
+        typeof (item as Record<string, unknown>).puntos !== "string" ||
+        !/^\d+$/.test((item as Record<string, unknown>).puntos as string)) ||
       typeof body.kilometrajeActual !== "string" || !/^\d+$/.test(body.kilometrajeActual) ||
       typeof body.idCanje !== "string" || !/^\d+$/.test(body.idCanje) ||
       typeof body.servicioId !== "number" || !Number.isInteger(body.servicioId) ||
@@ -41,6 +48,7 @@ export async function POST(request: Request) {
       clienteCedula: body.clienteCedula.trim(),
       walletAddress: body.walletAddress,
       mint: body.mint,
+      catalogServices: body.catalogServices as { id: number; nombre: string; descripcion: string; puntos: string }[],
       servicioId: body.servicioId,
       servicioNombre: body.servicioNombre.trim(),
       puntos: body.puntos,
