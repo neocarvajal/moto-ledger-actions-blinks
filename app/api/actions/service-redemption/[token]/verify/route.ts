@@ -1,7 +1,7 @@
 import { createPublicKey, verify as verifySignature } from "node:crypto";
 import { address } from "@solana/kit";
 import { NextResponse } from "next/server";
-import { isRedemptionAddress, getServiceRedemptionSession, consumeServiceRedemptionChallenge, markServiceRedemptionWalletVerified } from "../../../../../lib/service-redemption-store";
+import { isRedemptionAddress, getServiceRedemptionSession, consumeServiceRedemptionChallenge, issueServiceRedemptionAccessToken } from "../../../../../lib/service-redemption-store";
 import { createAppClient } from "../../../../../lib/solana-client";
 import { validateRedemptionIntentOnChain } from "../../../../../lib/service-redemption-chain-validation";
 
@@ -73,7 +73,7 @@ export async function POST(request: Request, context: { params: Promise<{ token:
     const valid = verifySignature(null, Buffer.from(message, "utf8"), publicKey, signature);
     if (!valid) return json({ error: "La wallet no pudo demostrar que controla esta dirección." }, 403);
 
-    await markServiceRedemptionWalletVerified(token, body.account);
+    const accessToken = await issueServiceRedemptionAccessToken(token, body.account);
 
     const chain = createAppClient(session.cluster);
     const { service } = await validateRedemptionIntentOnChain(chain, session);
@@ -83,6 +83,7 @@ export async function POST(request: Request, context: { params: Promise<{ token:
 
     return json({
       verified: true,
+      accessToken,
       trust: {
         dealership: {
           name: dealer.data.nombreConcesionario,
