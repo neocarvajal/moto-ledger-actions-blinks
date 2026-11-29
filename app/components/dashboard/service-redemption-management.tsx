@@ -496,7 +496,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
 
                 const signatures = await client.rpc.getSignaturesForAddress(receiptPda, { limit: 1 }).send();
                 const signature = signatures.value[0]?.signature;
-                if (!signature) throw new Error("El recibo existe, pero la firma todavía no está disponible. Se volverá a consultar.");
+                if (!signature) return;
                 const completed = await fetch(`/api/service-redemption/${session.token}/complete`, {
                   method: "POST",
                   cache: "no-store",
