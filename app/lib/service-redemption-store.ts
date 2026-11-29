@@ -28,7 +28,8 @@ export type ServiceRedemptionSession = {
   expiresAt: number;
 };
 
-const SESSION_TTL_SECONDS = 300;
+const configuredTtl = Number(process.env.SERVICE_REDEMPTION_TTL_SECONDS);
+const SESSION_TTL_SECONDS = Number.isInteger(configuredTtl) && configuredTtl > 0 ? configuredTtl : 1800;
 const KEY_PREFIX = "moto-ledger:service-redemption:";
 const ADDRESS_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 
@@ -157,7 +158,7 @@ export async function createServiceRedemptionChallenge(token: string, wallet: st
     `${redisKey(token)}:challenge:${wallet}`,
     message,
     "EX",
-    "60"
+    "300"
   );
   if (result !== "OK") throw new Error("No se pudo crear el desafío de verificación.");
 }

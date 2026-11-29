@@ -110,7 +110,6 @@ export function BlinkTrustClient({ token }: { token: string }) {
     }
     if (!data || cluster !== data.cluster || verificationRef.current === connectedAddress) return;
 
-    verificationRef.current = connectedAddress;
     let active = true;
     setVerifying(true);
     setError(null);
@@ -153,6 +152,7 @@ export function BlinkTrustClient({ token }: { token: string }) {
           throw new Error(verified.error ?? "No se pudo verificar la propiedad de la wallet.");
         }
         if (active) {
+          verificationRef.current = connectedAddress;
           setAccessToken(verified.accessToken);
           setTrust(verified.trust);
           setSelectedServiceId(verified.trust.redemption.selectedServiceId ?? null);
@@ -168,7 +168,10 @@ export function BlinkTrustClient({ token }: { token: string }) {
       }
     })();
 
-    return () => { active = false; };
+    return () => {
+      active = false;
+      if (verificationRef.current !== connectedAddress) verificationRef.current = null;
+    };
   }, [connectedAddress, data, cluster, token, client]);
 
   const selectService = async (serviceId: number) => {

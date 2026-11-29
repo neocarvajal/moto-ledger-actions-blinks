@@ -46,12 +46,14 @@ export function createAppClient(
   cluster: ClusterMoniker,
   urls?: RpcUrlOverrides
 ) {
+  const configuredRpcUrl = process.env.NEXT_PUBLIC_SOLANA_RPC_URL;
+  const configuredWsUrl = process.env.NEXT_PUBLIC_SOLANA_WS_URL;
   return createClient()
     .use(walletSigner({ chain: WALLET_CHAINS[cluster] }))
     .use(
       solanaRpc({
-        rpcUrl: urls?.rpcUrl ?? CLUSTER_URLS[cluster],
-        rpcSubscriptionsUrl: urls?.rpcSubscriptionsUrl ?? WS_URLS[cluster],
+        rpcUrl: urls?.rpcUrl ?? configuredRpcUrl ?? CLUSTER_URLS[cluster],
+        rpcSubscriptionsUrl: urls?.rpcSubscriptionsUrl ?? configuredWsUrl ?? WS_URLS[cluster],
         transactionConfig: {
           version: 1,
           priorityFeeLamports: lamports(5_000n),

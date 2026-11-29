@@ -47,7 +47,7 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [now, setNow] = useState(() => Date.now());
+  const [expired, setExpired] = useState(false);
   const [signing, setSigning] = useState(false);
   const [verifiedReceiptKey, setVerifiedReceiptKey] = useState<string | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
@@ -87,7 +87,11 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
 
   useEffect(() => {
     if (!sessionStatus || ["completed", "cancelled"].includes(sessionStatus)) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    const checkExpiry = () => {
+      if (sessionExpiresAt) setExpired(Date.now() >= sessionExpiresAt);
+    };
+    checkExpiry();
+    const timer = window.setInterval(checkExpiry, 1000);
     const poll = window.setInterval(() => {
       void loadSession().then(setSession).catch((cause) => setError(cause instanceof Error ? cause.message : "No se pudo actualizar la solicitud."));
     }, 2000);
@@ -101,7 +105,6 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
       verificationRef.current === connectedWalletAddress
     ) return;
 
-    verificationRef.current = connectedWalletAddress;
     let active = true;
     setAccessToken(null);
     setVerifyingWallet(true);
@@ -153,6 +156,7 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
           throw new Error(privateSession.error ?? "No se pudieron cargar los detalles protegidos del canje.");
         }
         if (active) {
+          verificationRef.current = connectedWalletAddress;
           setAccessToken(verified.accessToken);
           setVerifiedWalletAddress(connectedWalletAddress);
           setSession(privateSession);
@@ -167,7 +171,10 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
       }
     })();
 
-    return () => { active = false; };
+    return () => {
+      active = false;
+      if (verificationRef.current !== connectedWalletAddress) verificationRef.current = null;
+    };
   }, [session?.walletRequired, connectedWalletAddress, token, client]);
 
   useEffect(() => {
@@ -339,9 +346,7 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
     );
   }
 
-  const remaining = Math.max(0, Math.ceil((session.expiresAt - now) / 1000));
-  const expired = remaining === 0 && !completionVerified && !broadcastSignature;
-  const canSign = session.status === "waiting_customer_signature" && !broadcastSignature && !completionVerified && Boolean(session.transaction) && connected?.account.address === session.walletAddress;
+  const canSign = session.status === "waiting_customer_signature" && !expired && !broadcastSignature && !completionVerified && Boolean(session.transaction) && connected?.account.address === session.walletAddress;
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-[#f7f8fa] p-5">
@@ -362,14 +367,8 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
             <div className="col-span-2"><p className="text-[9px] font-semibold uppercase text-[#9299a1]">Wallet que debe firmar</p><p className="mt-1 break-all font-mono text-[#424950]">{session.walletAddress}</p></div>
           </div>
         </div>
-        {!completionVerified && (
-          <div className="mt-4 flex items-center justify-between rounded-lg border border-[#e9ebee] p-3 text-xs">
-            <span className="text-[#68717b]">Tiempo restante</span>
-            <strong className={remaining <= 30 ? "font-mono text-red-600" : "font-mono text-[#252a30]"}>{Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}</strong>
-          </div>
-        )}
         {error && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-xs text-red-700">{error}</p>}
-        {expired || session.status === "cancelled" ? (
+        {(expired && !completionVerified && !broadcastSignature) || session.status === "cancelled" ? (
           <p className="mt-5 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">La solicitud expiró o fue cancelada. Solicita un nuevo enlace en el concesionario.</p>
         ) : completionVerified ? (
           <div className="mt-5 rounded-xl border border-[#ccebd9] bg-[#f3fbf6] p-6 text-center">

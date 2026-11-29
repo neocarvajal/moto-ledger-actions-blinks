@@ -566,15 +566,17 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
 
     setBusy(true); setSessionError(null); setShowBlinkModal(true); preparingRef.current = false;
     try {
-      let idCanje = BigInt(Date.now());
-      let canjeServicio = await deriveCanjeServicioPda(address(selectedCustomer), idCanje);
-      for (let attempt = 0; attempt < 5; attempt += 1) {
-        const existing = await client.rpc.getAccountInfo(canjeServicio[0], { encoding: "base64" }).send();
-        if (!existing.value) break;
-        idCanje += 1n; canjeServicio = await deriveCanjeServicioPda(address(selectedCustomer), idCanje);
-      }
-      const receiptExists = await client.rpc.getAccountInfo(canjeServicio[0], { encoding: "base64" }).send();
-      if (receiptExists.value) throw new Error("No se pudo generar un identificador de canje único. Inténtalo nuevamente.");
+      const baseIdCanje = BigInt(Date.now());
+      const candidateIds = Array.from({ length: 5 }, (_, index) => baseIdCanje + BigInt(index));
+      const candidatePdas = await Promise.all(
+        candidateIds.map((candidate) => deriveCanjeServicioPda(address(selectedCustomer), candidate)),
+      );
+      const receipts = await client.rpc
+        .getMultipleAccounts(candidatePdas.map(([pda]) => pda), { encoding: "base64" })
+        .send();
+      const freeIndex = receipts.value.findIndex((account) => !account);
+      if (freeIndex === -1) throw new Error("No se pudo generar un identificador de canje único. Inténtalo nuevamente.");
+      const idCanje = candidateIds[freeIndex];
       const response = await fetch("/api/service-redemption", {
         method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
         body: JSON.stringify({
@@ -593,7 +595,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
       const publicUrl = (process.env.NEXT_PUBLIC_APP_URL || window.location.origin).replace(/\/+$/, "");
       setSession({
         token: payload.token, ownerToken: payload.ownerToken, url: `${publicUrl}/blink/${payload.token}`,
-        expiresAt: payload.expiresAt ?? Date.now() + 300_000, idCanje: idCanje.toString(),
+        expiresAt: payload.expiresAt ?? Date.now() + 1_800_000, idCanje: idCanje.toString(),
         kilometrajeActual: km.toString(), status: payload.status ?? "waiting_customer_ready",
       });
       setReceipt(null);
@@ -603,8 +605,6 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
       setSessionError(message); toast.error(message);
     } finally { setBusy(false); }
   };
-
-  const remaining = session ? Math.max(0, Math.ceil((session.expiresAt - now) / 1000)) : 0;
 
   return (
     <section className="mt-5 rounded-xl border border-[#e9ebee] bg-white p-5">
@@ -757,7 +757,6 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
                     <button type="button" onClick={() => { void navigator.clipboard.writeText(session.url).then(() => toast.success("Enlace Blink copiado."), () => toast.error("No se pudo copiar el enlace.")); }} className="mt-3 w-full rounded-lg bg-[#e60012] px-3 py-2.5 text-[10px] font-bold text-white">Copiar enlace</button>
                     <a href={session.url} target="_blank" rel="noreferrer" className="mt-2 inline-block text-[10px] font-semibold text-[#d90011] underline">Abrir Blink ↗</a>
                   </div>
-                  <p className={`mt-3 text-[11px] font-bold tabular-nums ${remaining <= 30 ? "text-red-600" : "text-[#68717b]"}`}>Tiempo de sesión: {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}</p>
                 </div>
                 <div className="min-w-0">
                   <p className="text-[11px] leading-relaxed text-[#737b84]">El cliente abre el enlace, verifica la wallet vinculada, elige un servicio del catálogo y firma. La wallet transmite la transacción; el concesionario supervisa y verifica el recibo directamente en Solana.</p>
