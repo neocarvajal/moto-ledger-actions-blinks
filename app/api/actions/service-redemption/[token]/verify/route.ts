@@ -101,6 +101,7 @@ export async function POST(request: Request, context: { params: Promise<{ token:
           service: service.nombre,
           points: session.puntos,
           services,
+          selectedServiceId: session.status === "waiting_customer_ready" ? null : session.servicioId,
           mileageKm: session.kilometrajeActual,
           mint: session.mint,
           cluster: session.cluster,
