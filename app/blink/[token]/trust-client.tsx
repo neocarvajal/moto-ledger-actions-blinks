@@ -55,11 +55,10 @@ export function BlinkTrustClient({ token }: { token: string }) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [verifying, setVerifying] = useState(false);
-  const [origin, setOrigin] = useState("");
+  const [verifiedWalletAddress, setVerifiedWalletAddress] = useState<string | null>(null);
   const verificationRef = useRef<string | null>(null);
 
   useEffect(() => {
-    setOrigin(window.location.origin);
     let active = true;
     void fetch(`/api/actions/service-redemption/${token}`, { cache: "no-store" })
       .then(async (response) => {
@@ -100,20 +99,15 @@ export function BlinkTrustClient({ token }: { token: string }) {
 
   useEffect(() => {
     if (!connectedAddress) {
-      setTrust(null);
-      setAccessToken(null);
       verificationRef.current = null;
-      setError(null);
       return;
     }
     if (!data || cluster !== data.cluster || verificationRef.current === connectedAddress) return;
 
     verificationRef.current = connectedAddress;
     let active = true;
-    setAccessToken(null);
     setVerifying(true);
     setError(null);
-    setTrust(null);
 
     void (async () => {
       try {
@@ -155,6 +149,7 @@ export function BlinkTrustClient({ token }: { token: string }) {
         if (active) {
           setAccessToken(verified.accessToken);
           setTrust(verified.trust);
+          setVerifiedWalletAddress(connectedAddress);
         }
       } catch (cause) {
         if (active) {
@@ -177,7 +172,9 @@ export function BlinkTrustClient({ token }: { token: string }) {
     return <main className="flex min-h-screen items-center justify-center bg-[#f7f8fa] p-5"><section className="w-full max-w-md rounded-2xl border border-red-100 bg-white p-6 text-sm text-red-700">{error ?? "Solicitud no disponible."}</section></main>;
   }
 
-  const actionUrl = origin && accessToken
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const hasVerifiedWallet = Boolean(connectedAddress && verifiedWalletAddress === connectedAddress && accessToken && trust);
+  const actionUrl = origin && hasVerifiedWallet && accessToken
     ? `${origin}/api/actions/service-redemption/${token}?proof=${accessToken}`
     : "";
   const blinkUrl = actionUrl ? `https://dial.to/?action=solana-action:${encodeURIComponent(actionUrl)}` : "#";
@@ -224,7 +221,7 @@ export function BlinkTrustClient({ token }: { token: string }) {
           </div>
         ) : verifying ? (
           <div className="mt-5 rounded-lg bg-[#f7f8fa] p-4 text-xs text-[#68717b]">Verificando la wallet y comprobando la firma del mensaje…</div>
-        ) : trust ? (
+        ) : trust && accessToken && connectedAddress === verifiedWalletAddress ? (
           <>
             <div className="mt-5 rounded-xl border border-[#bfe8d0] bg-[#f3fbf6] p-3 text-xs font-semibold text-[#168354]">Wallet verificada: los datos corresponden al cliente registrado.</div>
             <div className="mt-4 space-y-4">
