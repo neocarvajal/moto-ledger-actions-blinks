@@ -119,6 +119,11 @@ export async function POST(
       return json({ error: "El saldo de puntos cambió y ya no alcanza para este servicio." }, 409);
     }
 
+    const currentBlockHeight = await chain.rpc.getBlockHeight({ commitment: "confirmed" }).send();
+    if (currentBlockHeight > BigInt(session.lastValidBlockHeight)) {
+      return json({ error: "La transacción preparada caducó. Solicita al concesionario un nuevo enlace Blink." }, 409);
+    }
+
     const transaction = getTransactionDecoder().decode(
       getBase64Encoder().encode(session.transaction),
     );
