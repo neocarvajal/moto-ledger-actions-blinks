@@ -51,7 +51,7 @@ type SelectedSale = Sale & {
   };
 };
 type Service = { id: number; nombre: string; descripcion: string; puntos: bigint; activo: boolean };
-type RedemptionSession = { token: string; url: string; expiresAt: number; idCanje: string; status?: string };
+type RedemptionSession = { token: string; ownerToken: string; url: string; expiresAt: number; idCanje: string; status?: string };
 type Receipt = { signature: string; address: string; points: bigint };
 
 function shortAddress(value: string) {
@@ -318,7 +318,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
     const [canjeServicio] = await deriveCanjeServicioPda(address(selectedCustomer), idCanje);
     const [kilometrajeMoto] = await deriveKilometrajeMotoPda(address(selectedSaleRecord.data.moto));
     const existing = await client.rpc.getAccountInfo(canjeServicio, { encoding: "base64" }).send();
-    if (existing.value) throw new Error("El identificador de canje ya existe. Cancela la solicitud y genera un nuevo QR.");
+    if (existing.value) throw new Error("El identificador de canje ya existe. Cancela la solicitud y genera un nuevo enlace Blink.");
     const moto = await client.registro.accounts.moto.fetch(address(selectedSaleRecord.data.moto));
     const instruction = await client.registro.instructions.canjearServicio({
       owner: connectedSigner,
@@ -372,7 +372,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
     if (!session) return;
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     const poll = window.setInterval(() => {
-      void fetch(`/api/service-redemption/${session.token}`, { cache: "no-store" })
+      void fetch(`/api/service-redemption/${session.token}`, { cache: "no-store", headers: { "x-owner-verification": session.ownerToken } })
         .then(async (response) => {
           if (!response.ok) throw new Error("La solicitud de canje expiró.");
           return response.json() as Promise<{ status: string; signedTransaction: string | null; idCanje: string; lastValidBlockHeight: string; servicioId: number }>;
@@ -384,7 +384,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
             void prepareRedemptionTransaction(session.token, session.idCanje, data.servicioId).catch(async (error) => {
               const message = error instanceof Error ? error.message : "No se pudo preparar el canje.";
               setQrError(message); toast.error(message);
-              await fetch(`/api/service-redemption/${session.token}`, { method: "DELETE", cache: "no-store" }).catch(() => undefined);
+              await fetch(`/api/service-redemption/${session.token}`, { method: "DELETE", cache: "no-store", headers: { "x-owner-verification": session.ownerToken } }).catch(() => undefined);
               setSession(null);
             }).finally(() => { preparingRef.current = false; });
           }
@@ -438,7 +438,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
   }, [session, client, selectedCustomer, wallet, mint, concesionario, services, selectedSaleRecord, loadChainData, loadCustomerBalance, prepareRedemptionTransaction]);
 
   const startRedemption = async () => {
-    if (cluster === "localnet") { toast.error("El canje por QR requiere una red pública accesible desde el teléfono."); return; }
+    if (cluster === "localnet") { toast.error("Los enlaces Blink requieren una red pública accesible desde el dispositivo del cliente."); return; }
     if (!connectedSigner || !connectedAccountAddress) { toast.error("Conecta la wallet propietaria del concesionario."); return; }
     if (!catalogReady || !selectedCustomerRecord || !selectedSaleRecord || !activeSaleDetails || !selectedServiceRecord || !wallet || balance === null || !mint) {
       toast.error("Selecciona un cliente con moto, catálogo cargado y wallet vinculada."); return;
@@ -479,11 +479,11 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
           kilometrajeActual: km.toString(), idCanje: idCanje.toString(), cluster,
         }),
       });
-      const payload = await response.json() as { token?: string; error?: string; expiresAt?: number; status?: string };
-      if (!response.ok || !payload.token) throw new Error(payload.error ?? "No se pudo crear el enlace Blink.");
+      const payload = await response.json() as { token?: string; ownerToken?: string; error?: string; expiresAt?: number; status?: string };
+      if (!response.ok || !payload.token || !payload.ownerToken) throw new Error(payload.error ?? "No se pudo crear el enlace Blink.");
       const publicUrl = (process.env.NEXT_PUBLIC_APP_URL || window.location.origin).replace(/\/+$/, "");
       setSession({
-        token: payload.token, url: `${publicUrl}/blink/${payload.token}`,
+        token: payload.token, ownerToken: payload.ownerToken, url: `${publicUrl}/blink/${payload.token}`,
         expiresAt: payload.expiresAt ?? Date.now() + 300_000, idCanje: idCanje.toString(),
         status: payload.status ?? "waiting_customer_ready",
       });
@@ -639,7 +639,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
                     </div>
                     <div className={`rounded-lg border p-3 ${session.status === "signed" ? "border-[#ccebd9] bg-[#f3fbf6]" : "border-[#e9ebee] bg-[#fafbfc]"}`}>
                       <p className="text-[9px] font-bold tracking-wider text-[#9299a1]">2 · FIRMA DEL CLIENTE</p>
-                      <p className="mt-1 text-[10px] font-semibold text-[#424950]">{session.status === "signed" ? "Firma recibida correctamente." : session.status === "waiting_customer_signature" ? "Transacción nueva preparada. Esperando la firma del cliente…" : session.status === "ready_to_prepare" ? "Wallet del cliente detectada. Preparando transacción nueva…" : "Esperando que el cliente escanee y conecte su wallet…"}</p>
+                      <p className="mt-1 text-[10px] font-semibold text-[#424950]">{session.status === "signed" ? "Firma recibida correctamente." : session.status === "waiting_customer_signature" ? "Transacción nueva preparada. Esperando la firma del cliente…" : session.status === "ready_to_prepare" ? "Wallet del cliente detectada. Preparando transacción nueva…" : "Esperando que el cliente abra el enlace y conecte su wallet…"}</p>
                     </div>
                     <div className={`rounded-lg border p-3 ${receipt ? "border-[#ccebd9] bg-[#f3fbf6]" : "border-[#e9ebee] bg-[#fafbfc]"}`}>
                       <p className="text-[9px] font-bold tracking-wider text-[#9299a1]">3 · CONFIRMACIÓN EN SOLANA</p>
