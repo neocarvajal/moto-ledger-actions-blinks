@@ -609,6 +609,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
       {!loading && !catalogReady && <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[10px] leading-relaxed text-amber-900">El programa Token-2022 existe, pero todavía no se ha inicializado el catálogo de servicios de este concesionario. Inicialízalo en la sección <strong>Catálogo de servicios</strong> y luego pulsa <strong>Actualizar blockchain</strong> aquí.</div>}
 
       {loading ? <p className="mt-4 text-xs text-[#68717b]">Consultando clientes, ventas y configuración en Solana…</p> : (
+        <>
         <section className="mt-4 rounded-xl border border-[#e9ebee] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -640,6 +641,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
           <input inputMode="numeric" value={mileage} onChange={(event) => setMileage(event.target.value.replace(/[^0-9]/g, ""))} placeholder="Ej. 12500" className="mt-1 w-full rounded-lg border border-[#e2e5e8] p-3 text-xs text-[#252a30]" />
           <span className="mt-1 block text-[9px] font-normal text-[#858d96]">Se precarga la última lectura registrada. El concesionario declara la lectura al recibir la moto; el sistema no verifica físicamente el odómetro.</span>
         </label>}
+        </>
       )}
 
       {selectedCustomerRecord && <div className="mt-4 rounded-lg bg-[#f7f8fa] p-3 text-xs">
