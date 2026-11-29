@@ -73,13 +73,12 @@ export async function POST(request: Request, context: { params: Promise<{ token:
     const valid = verifySignature(null, Buffer.from(message, "utf8"), publicKey, signature);
     if (!valid) return json({ error: "La wallet no pudo demostrar que controla esta dirección." }, 403);
 
-    const accessToken = await issueServiceRedemptionAccessToken(token, body.account);
-
     const chain = createAppClient(session.cluster);
     const { service } = await validateRedemptionIntentOnChain(chain, session);
     const dealer = await chain.registro.accounts.concesionario.fetch(
       address(session.concesionario)
     );
+    const accessToken = await issueServiceRedemptionAccessToken(token, body.account);
 
     return json({
       verified: true,
