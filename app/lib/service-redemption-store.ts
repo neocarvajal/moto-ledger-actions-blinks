@@ -133,6 +133,26 @@ export async function createServiceRedemptionChallenge(token: string, wallet: st
   if (result !== "OK") throw new Error("Ya existe una verificación pendiente para esta wallet. Inténtalo nuevamente en unos segundos.");
 }
 
+export async function markServiceRedemptionWalletVerified(token: string, wallet: string) {
+  if (!isRedemptionAddress(wallet)) throw new Error("La wallet de verificación no es válida.");
+  await redisCommand(
+    "SET",
+    `${redisKey(token)}:verified:${wallet}`,
+    "1",
+    "EX",
+    "60"
+  );
+}
+
+export async function isServiceRedemptionWalletVerified(token: string, wallet: string) {
+  if (!isRedemptionAddress(wallet)) return false;
+  const result = await redisCommand<string | null>(
+    "GET",
+    `${redisKey(token)}:verified:${wallet}`
+  );
+  return result === "1";
+}
+
 export async function consumeServiceRedemptionChallenge(token: string, wallet: string) {
   if (!isRedemptionAddress(wallet)) return null;
   return redisCommand<string | null>(
