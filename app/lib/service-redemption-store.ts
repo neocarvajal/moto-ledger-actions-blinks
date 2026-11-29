@@ -240,7 +240,7 @@ export async function updateServiceRedemptionSession(
   const allowedTransitions: Record<ServiceRedemptionSession["status"], ServiceRedemptionSession["status"][]> = {
     waiting_customer_ready: ["ready_to_prepare", "cancelled"],
     ready_to_prepare: ["waiting_customer_signature", "cancelled"],
-    waiting_customer_signature: ["signed", "cancelled"],
+    waiting_customer_signature: ["signed", "completed", "cancelled"],
     signed: ["completed", "cancelled"],
     completed: [],
     cancelled: [],
