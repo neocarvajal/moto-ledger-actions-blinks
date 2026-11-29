@@ -7,16 +7,11 @@ import {
 import {
   getWalletLinkSession,
   updateWalletLinkSession,
-  type WalletLinkCluster,
 } from "../../../../lib/wallet-link-store";
 
 export const runtime = "nodejs";
 
-const RPC_URLS: Record<Exclude<WalletLinkCluster, "localnet">, string> = {
-  devnet: "https://api.devnet.solana.com",
-  testnet: "https://api.testnet.solana.com",
-  mainnet: "https://api.mainnet-beta.solana.com",
-};
+const DEVNET_RPC_URL = "https://api.devnet.solana.com";
 
 export async function POST(
   _request: Request,
@@ -25,14 +20,14 @@ export async function POST(
   try {
     const { token } = await context.params;
     const current = await getWalletLinkSession(token);
-    if (!current || current.status !== "signed" || !current.signedTransaction || current.cluster === "localnet") {
+    if (!current || current.status !== "signed" || !current.signedTransaction || current.cluster !== "devnet") {
       return NextResponse.json({ error: "La transacción firmada no está disponible." }, { status: 409 });
     }
 
     const bytes = getBase64Encoder().encode(current.signedTransaction);
     const transaction = getTransactionDecoder().decode(bytes);
     const signature = getSignatureFromTransaction(transaction);
-    const rpcResponse = await fetch(RPC_URLS[current.cluster], {
+    const rpcResponse = await fetch(DEVNET_RPC_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

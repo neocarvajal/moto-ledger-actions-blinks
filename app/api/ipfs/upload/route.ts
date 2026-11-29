@@ -74,14 +74,9 @@ function verifyWalletSignature({
 async function verifyDealershipOwner(
   dealership: string,
   wallet: string,
-  cluster: Cluster
+  _cluster: Cluster
 ) {
-  const rpcUrl =
-    cluster === "mainnet-beta"
-      ? "https://api.mainnet-beta.solana.com"
-      : "https://api.devnet.solana.com";
-
-  const response = await fetch(rpcUrl, {
+  const response = await fetch("https://api.devnet.solana.com", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
