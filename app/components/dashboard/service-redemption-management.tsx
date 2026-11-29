@@ -429,7 +429,15 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
 
   useEffect(() => {
     if (!session) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    const timer = window.setInterval(() => {
+      const timestamp = Date.now();
+      setNow(timestamp);
+      if (session.expiresAt <= timestamp) {
+        setSession(null);
+        setShowBlinkModal(false);
+        setSessionError("El enlace Blink expiró. Genera uno nuevo para continuar.");
+      }
+    }, 1000);
     const poll = window.setInterval(() => {
       void fetch(`/api/service-redemption/${session.token}`, {
         cache: "no-store",
