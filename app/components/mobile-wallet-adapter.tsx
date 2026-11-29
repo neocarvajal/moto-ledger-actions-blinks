@@ -20,7 +20,7 @@ function ensureMobileWalletAdapterRegistered(): Promise<void> {
           appIdentity: {
             name: "MotoLedger",
             uri: window.location.origin,
-            icon: new URL("/icon.svg", window.location.origin).toString(),
+            icon: "icon.svg",
           },
           authorizationCache: createDefaultAuthorizationCache(),
           chains: [
