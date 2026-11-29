@@ -28,7 +28,7 @@ La integración articula los siguientes componentes de Solana Actions y Blinks:
 
 | Concepto | Cómo se aplica en MotoLedger |
 | --- | --- |
-| **Solana Action** | API HTTP: GET publica metadatos públicos sin datos personales; POST entrega la transacción preparada después de comprobar el acceso de la wallet verificada. |
+| **Solana Action** | API HTTP: GET publica metadatos públicos sin datos personales; POST entrega la transacción preparada y parcialmente firmada por el owner después de comprobar el acceso de la wallet verificada. |
 | **Blink** | Experiencia visual que protege los datos privados hasta verificar la wallet y luego presenta el contexto y el botón para iniciar el canje. |
 | **Descubrimiento** | actions.json relaciona la página Blink con el endpoint de la Action. |
 | **Wallet y firma** | El cliente conecta la wallet vinculada, firma un mensaje de verificación y, por separado, firma la transacción de canje en su propia wallet. El servidor no guarda claves privadas. |
@@ -121,7 +121,7 @@ sequenceDiagram
     Blink->>API: POST Action con wallet y acceso temporal
     API->>Solana: Revalida elegibilidad y transacción preparada
     Solana-->>API: Datos actuales para preparar la operación
-    API-->>Blink: Transacción sin firmar
+    API-->>Blink: Transacción preparada, pendiente de firma del cliente
     Blink->>Wallet: Solicita revisión y firma
     Wallet-->>Solana: Envía la transacción firmada
     Solana-->>Blink: Confirmación / firma
