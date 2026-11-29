@@ -435,6 +435,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
         .then((data) => {
           setSession((current) => current ? { ...current, status: data.status } : current);
           if (data.status === "ready_to_prepare" && !preparingRef.current) {
+            setSelectedService(String(data.servicioId));
             preparingRef.current = true;
             void prepareRedemptionTransaction(session.token, session.idCanje, data.servicioId).catch(async (error) => {
               const message = error instanceof Error ? error.message : "No se pudo preparar el enlace Blink.";
