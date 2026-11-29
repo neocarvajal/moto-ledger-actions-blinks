@@ -503,7 +503,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
                 }
 
                 const signatures = await client.rpc.getSignaturesForAddress(receiptPda, { limit: 1 }).send();
-                const signature = signatures.values[0]?.signature;
+                const signature = signatures[0]?.signature;
                 if (!signature) return;
                 const completed = await fetch(`/api/service-redemption/${session.token}/complete`, {
                   method: "POST",
