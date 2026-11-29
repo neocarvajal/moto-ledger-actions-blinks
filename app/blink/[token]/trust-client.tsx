@@ -26,6 +26,7 @@ type TrustData = {
     expiresAt: number;
     services: { id: number; nombre: string; descripcion: string; puntos: string }[];
     selectedServiceId: number | null;
+    pointsBalance: string;
   };
 };
 
