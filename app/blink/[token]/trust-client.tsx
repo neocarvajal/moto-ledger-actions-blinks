@@ -63,6 +63,7 @@ export function BlinkTrustClient({ token }: { token: string }) {
   const [selectedServiceId, setSelectedServiceId] = useState<number | null>(null);
   const [selectingServiceId, setSelectingServiceId] = useState<number | null>(null);
   const verificationRef = useRef<string | null>(null);
+  const dataCluster = data?.cluster;
 
   useEffect(() => {
     let active = true;
@@ -82,8 +83,8 @@ export function BlinkTrustClient({ token }: { token: string }) {
   }, [token]);
 
   useEffect(() => {
-    if (data && data.cluster !== cluster) setCluster(data.cluster);
-  }, [data, cluster, setCluster]);
+    if (dataCluster && dataCluster !== cluster) setCluster(dataCluster);
+  }, [dataCluster, cluster, setCluster]);
 
   useEffect(() => {
     if (!data?.disabled) return;
@@ -92,7 +93,11 @@ export function BlinkTrustClient({ token }: { token: string }) {
       try {
         const response = await fetch(`/api/actions/blink-redemption/${token}`, { cache: "no-store" });
         const payload = await response.json() as PublicData & { error?: string };
-        if (response.ok && active) setData(payload);
+        if (response.ok && active) {
+          setData((current) => current && current.disabled === payload.disabled && current.cluster === payload.cluster
+            ? current
+            : payload);
+        }
       } catch {
         // Keep the public view available; the session may still be preparing.
       }
@@ -108,7 +113,7 @@ export function BlinkTrustClient({ token }: { token: string }) {
       verificationRef.current = null;
       return;
     }
-    if (!data || cluster !== data.cluster || verificationRef.current === connectedAddress) return;
+    if (!dataCluster || cluster !== dataCluster || verificationRef.current === connectedAddress) return;
 
     let active = true;
     setVerifying(true);
@@ -172,7 +177,7 @@ export function BlinkTrustClient({ token }: { token: string }) {
       active = false;
       if (verificationRef.current !== connectedAddress) verificationRef.current = null;
     };
-  }, [connectedAddress, data, cluster, token, client]);
+  }, [connectedAddress, dataCluster, cluster, token, client]);
 
   const selectService = async (serviceId: number) => {
     if (!accessToken || !connectedAddress || selectingServiceId !== null || selectedServiceId !== null) return;
