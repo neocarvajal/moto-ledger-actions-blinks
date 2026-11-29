@@ -15,7 +15,7 @@ export async function POST(request: Request, context: { params: Promise<{ token:
       return NextResponse.json({ error: "Solo el concesionario que creó el enlace puede cerrar el canje." }, { status: 403 });
     }
     const session = await getServiceRedemptionSession(token);
-    if (!session || session.status !== "waiting_customer_signature") {
+    if (!session || !["waiting_customer_signature", "signed"].includes(session.status)) {
       return NextResponse.json({ error: "La solicitud no está esperando confirmación." }, { status: 409 });
     }
     const updated = await updateServiceRedemptionSession(token, (current) => ({

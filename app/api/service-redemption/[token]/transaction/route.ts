@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { address, getBase64Encoder, getTransactionDecoder } from "@solana/kit";
 import { claimServiceRedemptionValue, getServiceRedemptionSession, updateServiceRedemptionSession } from "../../../../lib/service-redemption-store";
+import { createAppClient } from "../../../../lib/solana-client";
+import { validateRedemptionIntentOnChain } from "../../../../lib/service-redemption-chain-validation";
 
 export const runtime = "nodejs";
 
@@ -22,6 +24,9 @@ export async function POST(request: Request, context: { params: Promise<{ token:
     if (!session || session.status !== "ready_to_prepare") {
       return NextResponse.json({ error: "La solicitud ya no acepta una transacción." }, { status: 409 });
     }
+
+    const chain = createAppClient(session.cluster);
+    await validateRedemptionIntentOnChain(chain, session);
 
     const transaction = getTransactionDecoder().decode(getBase64Encoder().encode(body.transaction));
     if (!hasSignature(transaction.signatures[address(session.owner)]) ||

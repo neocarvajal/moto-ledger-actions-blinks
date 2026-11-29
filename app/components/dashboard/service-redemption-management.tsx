@@ -51,7 +51,16 @@ type SelectedSale = Sale & {
 };
 type Service = { id: number; nombre: string; descripcion: string; puntos: bigint; activo: boolean };
 type Opportunity = { customerAddress: string; customerName: string; saleAddress: string; motoAddress: string; model: string; mileage: bigint; warrantyActive: boolean; wallet: string | null; balance: bigint };
-type RedemptionSession = { token: string; ownerToken: string; url: string; expiresAt: number; idCanje: string; status?: string };
+type RedemptionSession = { token: string; ownerToken: string; url: string; expiresAt: number; idCanje: string; kilometrajeActual: string; status?: string };
+
+const SESSION_STATUS_RANK: Record<string, number> = {
+  waiting_customer_ready: 0,
+  ready_to_prepare: 1,
+  waiting_customer_signature: 2,
+  signed: 3,
+  completed: 4,
+  cancelled: 5,
+};
 type Receipt = { signature: string; address: string; points: bigint };
 
 function shortAddress(value: string) {
@@ -233,7 +242,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
   const mileageForWarranty = /^\d+$/.test(mileage) ? BigInt(mileage) : activeSaleDetails?.kilometrajeActual ?? 0n;
   const effectiveWarrantyActive = Boolean(activeSaleDetails &&
     activeSaleDetails.garantia.estado === EstadoGarantia.Activa &&
-    BigInt(Math.floor(Date.now() / 1000)) <= activeSaleDetails.garantia.fechaVencimiento &&
+    BigInt(Math.floor(now / 1000)) <= activeSaleDetails.garantia.fechaVencimiento &&
     mileageForWarranty <= activeSaleDetails.garantia.kilometrajeMaximo);
 
   useEffect(() => {
@@ -362,13 +371,13 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
     return () => { active = false; window.clearTimeout(timer); };
   }, [client, catalogReady, mint, customers, sales, services, concesionario]);
 
-  const prepareRedemptionTransaction = useCallback(async (token: string, idCanjeValue: string, serviceId: number, saleAddress: string, motoAddress: string) => {
+  const prepareRedemptionTransaction = useCallback(async (token: string, idCanjeValue: string, serviceId: number, saleAddress: string, motoAddress: string, kilometrajeActual: string) => {
     const serviceForCanje = services.find((item) => item.id === serviceId);
     if (!connectedSigner || !connectedAccountAddress || !selectedCustomerRecord ||
         !selectedSaleRecord || selectedSaleRecord.address !== saleAddress || selectedSaleRecord.data.moto !== motoAddress || !serviceForCanje || !wallet || !mint) {
       throw new Error("No están disponibles los datos necesarios para preparar el canje.");
     }
-    const km = parseMileage(mileage);
+    const km = parseMileage(kilometrajeActual);
     const idCanje = BigInt(idCanjeValue);
     const [programaFidelidad] = await deriveProgramaFidelidadPda(address(concesionario));
     const [catalogoServicios] = await deriveCatalogoServiciosPda(address(concesionario));
@@ -425,7 +434,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
     setSession((current) => current?.token === token ? { ...current, status: "waiting_customer_signature" } : current);
   }, [client, connectedAccountAddress, connectedSigner,
     selectedCustomerRecord, selectedSaleRecord, services,
-    wallet, mint, mileage, concesionario, selectedCustomer]);
+    wallet, mint, concesionario, selectedCustomer]);
 
   useEffect(() => {
     if (!session) return;
@@ -459,26 +468,28 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
           }>;
         })
         .then((data) => {
-          setSession((current) => current ? { ...current, status: data.status } : current);
-          if (data.status === "ready_to_prepare" && !preparingRef.current) {
+          setSession((current) => {
+            if (!current) return current;
+            const currentRank = SESSION_STATUS_RANK[current.status ?? "waiting_customer_ready"] ?? 0;
+            const nextRank = SESSION_STATUS_RANK[data.status] ?? 0;
+            if (nextRank < currentRank) return current;
+            return { ...current, status: data.status };
+          });
+          const currentRank = SESSION_STATUS_RANK[session.status ?? "waiting_customer_ready"] ?? 0;
+          const nextRank = SESSION_STATUS_RANK[data.status] ?? 0;
+          if (data.status === "ready_to_prepare" && nextRank >= currentRank && !preparingRef.current) {
             setSelectedService(String(data.servicioId));
             preparingRef.current = true;
-            void prepareRedemptionTransaction(session.token, session.idCanje, data.servicioId, data.venta, data.moto).catch(async (error) => {
+            void prepareRedemptionTransaction(session.token, session.idCanje, data.servicioId, data.venta, data.moto, session.kilometrajeActual).catch((error) => {
               const message = error instanceof Error ? error.message : "No se pudo preparar el enlace Blink.";
               setSessionError(message);
               toast.error(message);
-              await fetch(`/api/service-redemption/${session.token}`, {
-                method: "DELETE",
-                cache: "no-store",
-                headers: { "x-owner-verification": session.ownerToken },
-              }).catch(() => undefined);
-              setSession(null);
             }).finally(() => { preparingRef.current = false; });
           }
 
           // Standard Solana Actions wallets broadcast the transaction themselves.
           // The dashboard completes the session only after finding the on-chain receipt.
-          if (data.status === "waiting_customer_signature" && !sendingRef.current) {
+          if (["waiting_customer_signature", "signed"].includes(data.status) && !sendingRef.current) {
             sendingRef.current = true;
             void (async () => {
               try {
@@ -583,7 +594,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
       setSession({
         token: payload.token, ownerToken: payload.ownerToken, url: `${publicUrl}/blink/${payload.token}`,
         expiresAt: payload.expiresAt ?? Date.now() + 300_000, idCanje: idCanje.toString(),
-        status: payload.status ?? "waiting_customer_ready",
+        kilometrajeActual: km.toString(), status: payload.status ?? "waiting_customer_ready",
       });
       setReceipt(null);
     } catch (error) {
@@ -638,7 +649,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
           }
         </section>
         {selectedSaleRecord && <label className="mt-3 block text-[10px] font-semibold text-[#68717b]">Kilometraje al generar el enlace
-          <input inputMode="numeric" value={mileage} onChange={(event) => setMileage(event.target.value.replace(/[^0-9]/g, ""))} placeholder="Ej. 12500" className="mt-1 w-full rounded-lg border border-[#e2e5e8] p-3 text-xs text-[#252a30]" />
+          <input inputMode="numeric" value={mileage} onChange={(event) => setMileage(event.target.value.replace(/[^0-9]/g, ""))} disabled={Boolean(session)} placeholder="Ej. 12500" className="mt-1 w-full rounded-lg border border-[#e2e5e8] p-3 text-xs text-[#252a30] disabled:cursor-not-allowed disabled:bg-[#f7f8fa]" />
           <span className="mt-1 block text-[9px] font-normal text-[#858d96]">Se precarga la última lectura registrada. El concesionario declara la lectura al recibir la moto; el sistema no verifica físicamente el odómetro.</span>
         </label>}
         </>
@@ -703,7 +714,13 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
                 <h2 id="service-redemption-link-title" className="mt-1 text-[17px] font-bold text-[#252a30]">Compartir enlace Blink</h2>
                 <p className="mt-1 text-[10px] text-[#858d96]">{selectedCustomerRecord?.data.nombreCliente ?? "Cliente"} · Catálogo de servicios del concesionario</p>
               </div>
-              <button type="button" onClick={() => receipt ? setShowBlinkModal(false) : setShowCancelConfirm(true)} aria-label="Cerrar solicitud de canje" className="rounded-lg border border-[#e2e5e8] px-3 py-1.5 text-[12px] text-[#68717b] hover:bg-[#f7f8fa]">✕</button>
+              <button type="button" onClick={() => {
+                if (receipt || ["waiting_customer_signature", "signed"].includes(session?.status ?? "")) {
+                  setShowBlinkModal(false);
+                  return;
+                }
+                setShowCancelConfirm(true);
+              }} aria-label="Cerrar solicitud de canje" className="rounded-lg border border-[#e2e5e8] px-3 py-1.5 text-[12px] text-[#68717b] hover:bg-[#f7f8fa]">✕</button>
             </div>
             {receipt ? (
               <div className="p-8 text-center">

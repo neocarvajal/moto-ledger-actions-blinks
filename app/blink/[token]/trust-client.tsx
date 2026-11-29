@@ -305,6 +305,9 @@ export function BlinkTrustClient({ token }: { token: string }) {
                 {data.disabled ? "Esperando transacción del concesionario…" : "Continuar en wallet para firmar"}
               </a>
             )}
+            {selectedServiceId !== null && (
+              <a href={`/canjear-servicio/${token}`} target="_blank" rel="noreferrer" className="mt-2 flex w-full items-center justify-center rounded-lg border border-[#e2e5e8] px-4 py-3 text-xs font-bold text-[#424950] hover:bg-[#f7f8fa]">Firmar en esta página</a>
+            )}
           </>
         ) : (
           <>
