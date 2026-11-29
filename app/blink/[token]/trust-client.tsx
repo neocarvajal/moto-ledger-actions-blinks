@@ -50,6 +50,7 @@ export function BlinkTrustClient({ token }: { token: string }) {
   const { dispatchAsync: connect, isRunning: connecting } = useConnect(client);
   const [data, setData] = useState<PublicData | null>(null);
   const [trust, setTrust] = useState<TrustData | null>(null);
+  const [accessToken, setAccessToken] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [verifying, setVerifying] = useState(false);
@@ -84,6 +85,7 @@ export function BlinkTrustClient({ token }: { token: string }) {
   useEffect(() => {
     if (!connectedAddress) {
       setTrust(null);
+      setAccessToken(null);
       verificationRef.current = null;
       setError(null);
       return;
@@ -137,11 +139,14 @@ export function BlinkTrustClient({ token }: { token: string }) {
             }),
           },
         );
-        const verified = await verifyResponse.json() as { verified?: boolean; trust?: TrustData; error?: string };
-        if (!verifyResponse.ok || !verified.verified || !verified.trust) {
+        const verified = await verifyResponse.json() as { verified?: boolean; accessToken?: string; trust?: TrustData; error?: string };
+        if (!verifyResponse.ok || !verified.verified || !verified.trust || !verified.accessToken) {
           throw new Error(verified.error ?? "No se pudo verificar la propiedad de la wallet.");
         }
-        if (active) setTrust(verified.trust);
+        if (active) {
+          setAccessToken(verified.accessToken);
+          setTrust(verified.trust);
+        }
       } catch (cause) {
         if (active) {
           setError(cause instanceof Error ? cause.message : "No se pudo verificar la wallet.");
@@ -163,7 +168,9 @@ export function BlinkTrustClient({ token }: { token: string }) {
     return <main className="flex min-h-screen items-center justify-center bg-[#f7f8fa] p-5"><section className="w-full max-w-md rounded-2xl border border-red-100 bg-white p-6 text-sm text-red-700">{error ?? "Solicitud no disponible."}</section></main>;
   }
 
-  const actionUrl = origin ? `${origin}/api/actions/service-redemption/${token}` : "";
+  const actionUrl = origin && accessToken
+    ? `${origin}/api/actions/service-redemption/${token}?proof=${accessToken}`
+    : "";
   const blinkUrl = actionUrl ? `https://dial.to/?action=solana-action:${encodeURIComponent(actionUrl)}` : "#";
 
   return (
