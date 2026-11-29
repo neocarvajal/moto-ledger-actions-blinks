@@ -1,0 +1,4549 @@
+{
+  "address": "64dHKqRTBciEidqLJqCvTWEGWkR1QqyYDZgomMt9AWCj",
+  "metadata": {
+    "name": "registro",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "MotoLedger Token-2022 program"
+  },
+  "instructions": [
+    {
+      "name": "actualizar_metadata_fidelidad",
+      "docs": [
+        "Updates the IPFS CIDs without changing the loyalty program or mint."
+      ],
+      "discriminator": [
+        201,
+        153,
+        50,
+        147,
+        123,
+        181,
+        7,
+        255
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true
+        },
+        {
+          "name": "concesionario",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  99,
+                  101,
+                  115,
+                  105,
+                  111,
+                  110,
+                  97,
+                  114,
+                  105,
+                  111
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario.nombre_concesionario",
+                "account": "Concesionario"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          },
+          "relations": [
+            "programa_fidelidad"
+          ]
+        },
+        {
+          "name": "programa_fidelidad",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  103,
+                  114,
+                  97,
+                  109,
+                  97,
+                  95,
+                  102,
+                  105,
+                  100,
+                  101,
+                  108,
+                  105,
+                  100,
+                  97,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario"
+              }
+            ]
+          },
+          "relations": [
+            "metadata_fidelidad"
+          ]
+        },
+        {
+          "name": "metadata_fidelidad",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  101,
+                  116,
+                  97,
+                  100,
+                  97,
+                  116,
+                  97,
+                  95,
+                  102,
+                  105,
+                  100,
+                  101,
+                  108,
+                  105,
+                  100,
+                  97,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "programa_fidelidad"
+              }
+            ]
+          }
+        },
+        {
+          "name": "autoridad_fidelidad",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  111,
+                  114,
+                  105,
+                  100,
+                  97,
+                  100,
+                  95,
+                  102,
+                  105,
+                  100,
+                  101,
+                  108,
+                  105,
+                  100,
+                  97,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint"
+        }
+      ],
+      "args": [
+        {
+          "name": "metadata_cid",
+          "type": "string"
+        },
+        {
+          "name": "image_cid",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "actualizar_metadata_reconocimientos",
+      "docs": [
+        "Updates the three milestone metadata URIs without changing the registered collection."
+      ],
+      "discriminator": [
+        196,
+        114,
+        214,
+        98,
+        22,
+        98,
+        232,
+        226
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true
+        },
+        {
+          "name": "concesionario",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  99,
+                  101,
+                  115,
+                  105,
+                  111,
+                  110,
+                  97,
+                  114,
+                  105,
+                  111
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario.nombre_concesionario",
+                "account": "Concesionario"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "reconocimiento_coleccion",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  99,
+                  111,
+                  110,
+                  111,
+                  99,
+                  105,
+                  109,
+                  105,
+                  101,
+                  110,
+                  116,
+                  111,
+                  95,
+                  99,
+                  111,
+                  108,
+                  101,
+                  99,
+                  99,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "collection_metadata_uri",
+          "type": "string"
+        },
+        {
+          "name": "hito_1_metadata_uri",
+          "type": "string"
+        },
+        {
+          "name": "hito_3_metadata_uri",
+          "type": "string"
+        },
+        {
+          "name": "hito_5_metadata_uri",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "actualizar_puntos_fidelidad",
+      "discriminator": [
+        42,
+        104,
+        44,
+        90,
+        39,
+        162,
+        206,
+        229
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true
+        },
+        {
+          "name": "concesionario",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  99,
+                  101,
+                  115,
+                  105,
+                  111,
+                  110,
+                  97,
+                  114,
+                  105,
+                  111
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario.nombre_concesionario",
+                "account": "Concesionario"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          },
+          "relations": [
+            "programa_fidelidad"
+          ]
+        },
+        {
+          "name": "programa_fidelidad",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  103,
+                  114,
+                  97,
+                  109,
+                  97,
+                  95,
+                  102,
+                  105,
+                  100,
+                  101,
+                  108,
+                  105,
+                  100,
+                  97,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "puntos_por_venta",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "actualizar_servicio_catalogo",
+      "docs": [
+        "Updates the price, description, name or availability of an existing service."
+      ],
+      "discriminator": [
+        146,
+        42,
+        138,
+        106,
+        31,
+        193,
+        196,
+        48
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true
+        },
+        {
+          "name": "concesionario",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  99,
+                  101,
+                  115,
+                  105,
+                  111,
+                  110,
+                  97,
+                  114,
+                  105,
+                  111
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario.nombre_concesionario",
+                "account": "Concesionario"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          },
+          "relations": [
+            "catalogo_servicios"
+          ]
+        },
+        {
+          "name": "catalogo_servicios",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  97,
+                  116,
+                  97,
+                  108,
+                  111,
+                  103,
+                  111,
+                  95,
+                  115,
+                  101,
+                  114,
+                  118,
+                  105,
+                  99,
+                  105,
+                  111,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "servicio_id",
+          "type": "u8"
+        },
+        {
+          "name": "nombre",
+          "type": "string"
+        },
+        {
+          "name": "descripcion",
+          "type": "string"
+        },
+        {
+          "name": "puntos",
+          "type": "u64"
+        },
+        {
+          "name": "activo",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "agregar_servicio_catalogo",
+      "docs": [
+        "Adds another service to the dealership catalog."
+      ],
+      "discriminator": [
+        186,
+        167,
+        20,
+        103,
+        114,
+        19,
+        2,
+        225
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true
+        },
+        {
+          "name": "concesionario",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  99,
+                  101,
+                  115,
+                  105,
+                  111,
+                  110,
+                  97,
+                  114,
+                  105,
+                  111
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario.nombre_concesionario",
+                "account": "Concesionario"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          },
+          "relations": [
+            "catalogo_servicios"
+          ]
+        },
+        {
+          "name": "catalogo_servicios",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  97,
+                  116,
+                  97,
+                  108,
+                  111,
+                  103,
+                  111,
+                  95,
+                  115,
+                  101,
+                  114,
+                  118,
+                  105,
+                  99,
+                  105,
+                  111,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "nombre",
+          "type": "string"
+        },
+        {
+          "name": "descripcion",
+          "type": "string"
+        },
+        {
+          "name": "puntos",
+          "type": "u64"
+        },
+        {
+          "name": "activo",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "canjear_servicio",
+      "docs": [
+        "Burns the customer's non-transferable loyalty points and stores an on-chain receipt.",
+        "Both the dealership owner and the linked customer wallet must sign."
+      ],
+      "discriminator": [
+        249,
+        104,
+        245,
+        143,
+        177,
+        199,
+        48,
+        66
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "docs": [
+            "The dealership owner pays the transaction fee and receipt rent, and confirms delivery."
+          ],
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "wallet",
+          "docs": [
+            "The customer signs to authorize burning their loyalty points balance."
+          ],
+          "signer": true
+        },
+        {
+          "name": "concesionario",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  99,
+                  101,
+                  115,
+                  105,
+                  111,
+                  110,
+                  97,
+                  114,
+                  105,
+                  111
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario.nombre_concesionario",
+                "account": "Concesionario"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          },
+          "relations": [
+            "programa_fidelidad",
+            "catalogo_servicios"
+          ]
+        },
+        {
+          "name": "programa_fidelidad",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  103,
+                  114,
+                  97,
+                  109,
+                  97,
+                  95,
+                  102,
+                  105,
+                  100,
+                  101,
+                  108,
+                  105,
+                  100,
+                  97,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario"
+              }
+            ]
+          }
+        },
+        {
+          "name": "catalogo_servicios",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  97,
+                  116,
+                  97,
+                  108,
+                  111,
+                  103,
+                  111,
+                  95,
+                  115,
+                  101,
+                  114,
+                  118,
+                  105,
+                  99,
+                  105,
+                  111,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario"
+              }
+            ]
+          }
+        },
+        {
+          "name": "cliente",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  108,
+                  105,
+                  101,
+                  110,
+                  116,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              },
+              {
+                "kind": "account",
+                "path": "cliente.cedula_cliente",
+                "account": "Cliente"
+              }
+            ]
+          },
+          "relations": [
+            "wallet_cliente"
+          ]
+        },
+        {
+          "name": "wallet_cliente",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  97,
+                  108,
+                  108,
+                  101,
+                  116,
+                  95,
+                  99,
+                  108,
+                  105,
+                  101,
+                  110,
+                  116,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "cliente"
+              }
+            ]
+          }
+        },
+        {
+          "name": "venta"
+        },
+        {
+          "name": "moto"
+        },
+        {
+          "name": "kilometraje_moto",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  107,
+                  105,
+                  108,
+                  111,
+                  109,
+                  101,
+                  116,
+                  114,
+                  97,
+                  106,
+                  101,
+                  95,
+                  109,
+                  111,
+                  116,
+                  111
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "moto"
+              }
+            ]
+          }
+        },
+        {
+          "name": "garantia",
+          "writable": true
+        },
+        {
+          "name": "mint",
+          "writable": true
+        },
+        {
+          "name": "token_account",
+          "writable": true
+        },
+        {
+          "name": "canje_servicio",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  97,
+                  110,
+                  106,
+                  101,
+                  95,
+                  115,
+                  101,
+                  114,
+                  118,
+                  105,
+                  99,
+                  105,
+                  111
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "cliente"
+              },
+              {
+                "kind": "arg",
+                "path": "id_canje"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "servicio_id",
+          "type": "u8"
+        },
+        {
+          "name": "kilometraje_actual",
+          "type": "u64"
+        },
+        {
+          "name": "id_canje",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "configurar_garantia",
+      "discriminator": [
+        229,
+        227,
+        209,
+        154,
+        199,
+        201,
+        132,
+        117
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "concesionario",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  99,
+                  101,
+                  115,
+                  105,
+                  111,
+                  110,
+                  97,
+                  114,
+                  105,
+                  111
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "nombre_concesionario"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "nombre_concesionario",
+          "type": "string"
+        },
+        {
+          "name": "duracion_garantia_dias",
+          "type": "u16"
+        },
+        {
+          "name": "kilometraje_maximo",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "configurar_programa_fidelidad",
+      "discriminator": [
+        18,
+        246,
+        215,
+        115,
+        127,
+        161,
+        17,
+        155
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "concesionario",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  99,
+                  101,
+                  115,
+                  105,
+                  111,
+                  110,
+                  97,
+                  114,
+                  105,
+                  111
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "nombre_concesionario"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "programa_fidelidad",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  103,
+                  114,
+                  97,
+                  109,
+                  97,
+                  95,
+                  102,
+                  105,
+                  100,
+                  101,
+                  108,
+                  105,
+                  100,
+                  97,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario"
+              }
+            ]
+          }
+        },
+        {
+          "name": "autoridad_fidelidad",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  111,
+                  114,
+                  105,
+                  100,
+                  97,
+                  100,
+                  95,
+                  102,
+                  105,
+                  100,
+                  101,
+                  108,
+                  105,
+                  100,
+                  97,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "nombre_concesionario",
+          "type": "string"
+        },
+        {
+          "name": "puntos_por_venta",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "desvincular_wallet_cliente",
+      "docs": [
+        "Removes the wallet association and releases the wallet/dealership uniqueness index."
+      ],
+      "discriminator": [
+        96,
+        150,
+        233,
+        197,
+        11,
+        254,
+        142,
+        227
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "concesionario",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  99,
+                  101,
+                  115,
+                  105,
+                  111,
+                  110,
+                  97,
+                  114,
+                  105,
+                  111
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario.nombre_concesionario",
+                "account": "Concesionario"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "cliente",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  108,
+                  105,
+                  101,
+                  110,
+                  116,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              },
+              {
+                "kind": "account",
+                "path": "cliente.cedula_cliente",
+                "account": "Cliente"
+              }
+            ]
+          },
+          "relations": [
+            "wallet_cliente"
+          ]
+        },
+        {
+          "name": "wallet_cliente",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  97,
+                  108,
+                  108,
+                  101,
+                  116,
+                  95,
+                  99,
+                  108,
+                  105,
+                  101,
+                  110,
+                  116,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "cliente"
+              }
+            ]
+          }
+        },
+        {
+          "name": "indice_wallet_concesionario",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  97,
+                  108,
+                  108,
+                  101,
+                  116,
+                  95,
+                  99,
+                  108,
+                  105,
+                  101,
+                  110,
+                  116,
+                  101,
+                  95,
+                  99,
+                  111,
+                  110,
+                  99,
+                  101,
+                  115,
+                  105,
+                  111,
+                  110,
+                  97,
+                  114,
+                  105,
+                  111
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario"
+              },
+              {
+                "kind": "account",
+                "path": "wallet_cliente.wallet",
+                "account": "WalletCliente"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "eliminar_moto",
+      "discriminator": [
+        44,
+        126,
+        49,
+        9,
+        14,
+        2,
+        14,
+        191
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "concesionario",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  99,
+                  101,
+                  115,
+                  105,
+                  111,
+                  110,
+                  97,
+                  114,
+                  105,
+                  111
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "nombre_concesionario"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "moto",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  103,
+                  105,
+                  115,
+                  116,
+                  114,
+                  111,
+                  95,
+                  109,
+                  111,
+                  116,
+                  111
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "serial"
+              },
+              {
+                "kind": "account",
+                "path": "concesionario"
+              }
+            ]
+          }
+        },
+        {
+          "name": "kilometraje_moto",
+          "docs": [
+            "The handler validates its owner and closes it manually when program-owned."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  107,
+                  105,
+                  108,
+                  111,
+                  109,
+                  101,
+                  116,
+                  114,
+                  97,
+                  106,
+                  101,
+                  95,
+                  109,
+                  111,
+                  116,
+                  111
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "moto"
+              }
+            ]
+          }
+        },
+        {
+          "name": "garantia",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  97,
+                  114,
+                  97,
+                  110,
+                  116,
+                  105,
+                  97
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "serial"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "nombre_concesionario",
+          "type": "string"
+        },
+        {
+          "name": "serial",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "inicializar_catalogo_servicios",
+      "docs": [
+        "Creates the initial redemption catalog for a dealership.",
+        "The catalog is a separate PDA so existing account layouts remain unchanged."
+      ],
+      "discriminator": [
+        233,
+        103,
+        3,
+        77,
+        47,
+        108,
+        174,
+        102
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "concesionario",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  99,
+                  101,
+                  115,
+                  105,
+                  111,
+                  110,
+                  97,
+                  114,
+                  105,
+                  111
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario.nombre_concesionario",
+                "account": "Concesionario"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "catalogo_servicios",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  97,
+                  116,
+                  97,
+                  108,
+                  111,
+                  103,
+                  111,
+                  95,
+                  115,
+                  101,
+                  114,
+                  118,
+                  105,
+                  99,
+                  105,
+                  111,
+                  115
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "otorgar_puntos",
+      "discriminator": [
+        8,
+        64,
+        55,
+        96,
+        170,
+        77,
+        42,
+        106
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "concesionario",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  99,
+                  101,
+                  115,
+                  105,
+                  111,
+                  110,
+                  97,
+                  114,
+                  105,
+                  111
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario.nombre_concesionario",
+                "account": "Concesionario"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          },
+          "relations": [
+            "programa_fidelidad"
+          ]
+        },
+        {
+          "name": "programa_fidelidad",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  103,
+                  114,
+                  97,
+                  109,
+                  97,
+                  95,
+                  102,
+                  105,
+                  100,
+                  101,
+                  108,
+                  105,
+                  100,
+                  97,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario"
+              }
+            ]
+          }
+        },
+        {
+          "name": "venta"
+        },
+        {
+          "name": "cliente",
+          "relations": [
+            "wallet_cliente"
+          ]
+        },
+        {
+          "name": "wallet_cliente",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  97,
+                  108,
+                  108,
+                  101,
+                  116,
+                  95,
+                  99,
+                  108,
+                  105,
+                  101,
+                  110,
+                  116,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "cliente"
+              }
+            ]
+          }
+        },
+        {
+          "name": "puntos_venta",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  117,
+                  110,
+                  116,
+                  111,
+                  115,
+                  95,
+                  118,
+                  101,
+                  110,
+                  116,
+                  97
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "venta"
+              }
+            ]
+          }
+        },
+        {
+          "name": "autoridad_fidelidad",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  111,
+                  114,
+                  105,
+                  100,
+                  97,
+                  100,
+                  95,
+                  102,
+                  105,
+                  100,
+                  101,
+                  108,
+                  105,
+                  100,
+                  97,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "writable": true
+        },
+        {
+          "name": "token_account",
+          "writable": true
+        },
+        {
+          "name": "token_program"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "reclamar_garantia",
+      "discriminator": [
+        192,
+        91,
+        31,
+        228,
+        152,
+        222,
+        2,
+        50
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "concesionario",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  99,
+                  101,
+                  115,
+                  105,
+                  111,
+                  110,
+                  97,
+                  114,
+                  105,
+                  111
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "nombre_concesionario"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "moto",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  103,
+                  105,
+                  115,
+                  116,
+                  114,
+                  111,
+                  95,
+                  109,
+                  111,
+                  116,
+                  111
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "serial"
+              },
+              {
+                "kind": "account",
+                "path": "concesionario"
+              }
+            ]
+          }
+        },
+        {
+          "name": "garantia",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  97,
+                  114,
+                  97,
+                  110,
+                  116,
+                  105,
+                  97
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "serial"
+              }
+            ]
+          }
+        },
+        {
+          "name": "kilometraje_moto",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  107,
+                  105,
+                  108,
+                  111,
+                  109,
+                  101,
+                  116,
+                  114,
+                  97,
+                  106,
+                  101,
+                  95,
+                  109,
+                  111,
+                  116,
+                  111
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "moto"
+              }
+            ]
+          }
+        },
+        {
+          "name": "reclamacion",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  99,
+                  108,
+                  97,
+                  109,
+                  97,
+                  99,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "moto"
+              },
+              {
+                "kind": "account",
+                "path": "moto.total_reclamaciones",
+                "account": "Moto"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "nombre_concesionario",
+          "type": "string"
+        },
+        {
+          "name": "serial",
+          "type": "string"
+        },
+        {
+          "name": "kilometraje",
+          "type": "u64"
+        },
+        {
+          "name": "descripcion",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "registrar_asociacion_cliente",
+      "docs": [
+        "Creates the dealership-specific relationship for a previously registered global customer.",
+        "Used by the migration utility and by future customer onboarding flows."
+      ],
+      "discriminator": [
+        201,
+        142,
+        53,
+        38,
+        249,
+        185,
+        8,
+        54
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "concesionario",
+          "writable": true
+        },
+        {
+          "name": "cliente",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  108,
+                  105,
+                  101,
+                  110,
+                  116,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              },
+              {
+                "kind": "account",
+                "path": "cliente.cedula_cliente",
+                "account": "Cliente"
+              }
+            ]
+          }
+        },
+        {
+          "name": "asociacion_cliente",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  115,
+                  111,
+                  99,
+                  105,
+                  97,
+                  99,
+                  105,
+                  111,
+                  110,
+                  95,
+                  99,
+                  108,
+                  105,
+                  101,
+                  110,
+                  116,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario"
+              },
+              {
+                "kind": "account",
+                "path": "cliente"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "registrar_cliente",
+      "discriminator": [
+        122,
+        62,
+        186,
+        70,
+        134,
+        117,
+        239,
+        10
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "concesionario",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  99,
+                  101,
+                  115,
+                  105,
+                  111,
+                  110,
+                  97,
+                  114,
+                  105,
+                  111
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "nombre_concesionario"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "cliente",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  108,
+                  105,
+                  101,
+                  110,
+                  116,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              },
+              {
+                "kind": "arg",
+                "path": "cedula_cliente"
+              }
+            ]
+          }
+        },
+        {
+          "name": "asociacion_cliente",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  115,
+                  111,
+                  99,
+                  105,
+                  97,
+                  99,
+                  105,
+                  111,
+                  110,
+                  95,
+                  99,
+                  108,
+                  105,
+                  101,
+                  110,
+                  116,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario"
+              },
+              {
+                "kind": "account",
+                "path": "cliente"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "nombre_concesionario",
+          "type": "string"
+        },
+        {
+          "name": "cedula_cliente",
+          "type": "u32"
+        },
+        {
+          "name": "nombre_cliente",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "registrar_coleccion_reconocimientos",
+      "docs": [
+        "Registers the already-created Metaplex Core collection for this dealership.",
+        "Collection creation is performed by the frontend; this PDA makes its association persistent on-chain."
+      ],
+      "discriminator": [
+        159,
+        134,
+        195,
+        254,
+        13,
+        46,
+        235,
+        95
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "concesionario",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  99,
+                  101,
+                  115,
+                  105,
+                  111,
+                  110,
+                  97,
+                  114,
+                  105,
+                  111
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario.nombre_concesionario",
+                "account": "Concesionario"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "collection",
+          "docs": [
+            "The program stores the address; it does not deserialize or mutate the Core account."
+          ]
+        },
+        {
+          "name": "reconocimiento_coleccion",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  99,
+                  111,
+                  110,
+                  111,
+                  99,
+                  105,
+                  109,
+                  105,
+                  101,
+                  110,
+                  116,
+                  111,
+                  95,
+                  99,
+                  111,
+                  108,
+                  101,
+                  99,
+                  99,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "collection_metadata_uri",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "registrar_concesionario",
+      "discriminator": [
+        244,
+        129,
+        75,
+        238,
+        76,
+        84,
+        186,
+        26
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "registro_global",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  103,
+                  105,
+                  115,
+                  116,
+                  114,
+                  111,
+                  95,
+                  103,
+                  108,
+                  111,
+                  98,
+                  97,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "concesionario",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  99,
+                  101,
+                  115,
+                  105,
+                  111,
+                  110,
+                  97,
+                  114,
+                  105,
+                  111
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "nombre_concesionario"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "nombre_concesionario",
+          "type": "string"
+        },
+        {
+          "name": "rif_concesionario",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "registrar_metadata_fidelidad",
+      "docs": [
+        "Registers the IPFS CIDs for an existing loyalty program.",
+        "This uses a separate PDA to preserve the layout of ProgramaFidelidad accounts",
+        "that may already exist on Devnet or Mainnet."
+      ],
+      "discriminator": [
+        43,
+        214,
+        27,
+        109,
+        6,
+        57,
+        152,
+        221
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "concesionario",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  99,
+                  101,
+                  115,
+                  105,
+                  111,
+                  110,
+                  97,
+                  114,
+                  105,
+                  111
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario.nombre_concesionario",
+                "account": "Concesionario"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          },
+          "relations": [
+            "programa_fidelidad"
+          ]
+        },
+        {
+          "name": "programa_fidelidad",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  114,
+                  111,
+                  103,
+                  114,
+                  97,
+                  109,
+                  97,
+                  95,
+                  102,
+                  105,
+                  100,
+                  101,
+                  108,
+                  105,
+                  100,
+                  97,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario"
+              }
+            ]
+          }
+        },
+        {
+          "name": "metadata_fidelidad",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  101,
+                  116,
+                  97,
+                  100,
+                  97,
+                  116,
+                  97,
+                  95,
+                  102,
+                  105,
+                  100,
+                  101,
+                  108,
+                  105,
+                  100,
+                  97,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "programa_fidelidad"
+              }
+            ]
+          }
+        },
+        {
+          "name": "autoridad_fidelidad",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  117,
+                  116,
+                  111,
+                  114,
+                  105,
+                  100,
+                  97,
+                  100,
+                  95,
+                  102,
+                  105,
+                  100,
+                  101,
+                  108,
+                  105,
+                  100,
+                  97,
+                  100
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario"
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "metadata_cid",
+          "type": "string"
+        },
+        {
+          "name": "image_cid",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "registrar_moto",
+      "discriminator": [
+        47,
+        161,
+        151,
+        172,
+        213,
+        74,
+        181,
+        35
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "concesionario",
+          "writable": true
+        },
+        {
+          "name": "garantia",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  97,
+                  114,
+                  97,
+                  110,
+                  116,
+                  105,
+                  97
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "serial"
+              }
+            ]
+          }
+        },
+        {
+          "name": "moto",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  103,
+                  105,
+                  115,
+                  116,
+                  114,
+                  111,
+                  95,
+                  109,
+                  111,
+                  116,
+                  111
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "serial"
+              },
+              {
+                "kind": "account",
+                "path": "concesionario"
+              }
+            ]
+          }
+        },
+        {
+          "name": "kilometraje_moto",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  107,
+                  105,
+                  108,
+                  111,
+                  109,
+                  101,
+                  116,
+                  114,
+                  97,
+                  106,
+                  101,
+                  95,
+                  109,
+                  111,
+                  116,
+                  111
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "moto"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "serial",
+          "type": "string"
+        },
+        {
+          "name": "placa",
+          "type": "string"
+        },
+        {
+          "name": "marca",
+          "type": "string"
+        },
+        {
+          "name": "modelo",
+          "type": "string"
+        },
+        {
+          "name": "color",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "registrar_servicio",
+      "discriminator": [
+        123,
+        223,
+        191,
+        63,
+        141,
+        152,
+        229,
+        137
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "concesionario",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  99,
+                  101,
+                  115,
+                  105,
+                  111,
+                  110,
+                  97,
+                  114,
+                  105,
+                  111
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "nombre_concesionario"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "moto",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  103,
+                  105,
+                  115,
+                  116,
+                  114,
+                  111,
+                  95,
+                  109,
+                  111,
+                  116,
+                  111
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "serial"
+              },
+              {
+                "kind": "account",
+                "path": "concesionario"
+              }
+            ]
+          }
+        },
+        {
+          "name": "garantia",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  103,
+                  97,
+                  114,
+                  97,
+                  110,
+                  116,
+                  105,
+                  97
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "serial"
+              }
+            ]
+          }
+        },
+        {
+          "name": "kilometraje_moto",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  107,
+                  105,
+                  108,
+                  111,
+                  109,
+                  101,
+                  116,
+                  114,
+                  97,
+                  106,
+                  101,
+                  95,
+                  109,
+                  111,
+                  116,
+                  111
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "moto"
+              }
+            ]
+          }
+        },
+        {
+          "name": "servicio",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  101,
+                  114,
+                  118,
+                  105,
+                  99,
+                  105,
+                  111
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "moto"
+              },
+              {
+                "kind": "account",
+                "path": "moto.servicios",
+                "account": "Moto"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "nombre_concesionario",
+          "type": "string"
+        },
+        {
+          "name": "serial",
+          "type": "string"
+        },
+        {
+          "name": "kilometraje",
+          "type": "u64"
+        },
+        {
+          "name": "descripcion",
+          "type": "string"
+        },
+        {
+          "name": "costo",
+          "type": "u64"
+        },
+        {
+          "name": "tipo",
+          "type": {
+            "defined": {
+              "name": "TipoServicio"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "registrar_venta",
+      "discriminator": [
+        47,
+        95,
+        122,
+        187,
+        82,
+        62,
+        119,
+        131
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "concesionario",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  99,
+                  101,
+                  115,
+                  105,
+                  111,
+                  110,
+                  97,
+                  114,
+                  105,
+                  111
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "nombre_concesionario"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "cliente",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  108,
+                  105,
+                  101,
+                  110,
+                  116,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              },
+              {
+                "kind": "arg",
+                "path": "cedula_cliente"
+              }
+            ]
+          }
+        },
+        {
+          "name": "asociacion_cliente",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  115,
+                  111,
+                  99,
+                  105,
+                  97,
+                  99,
+                  105,
+                  111,
+                  110,
+                  95,
+                  99,
+                  108,
+                  105,
+                  101,
+                  110,
+                  116,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario"
+              },
+              {
+                "kind": "account",
+                "path": "cliente"
+              }
+            ]
+          }
+        },
+        {
+          "name": "moto",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  103,
+                  105,
+                  115,
+                  116,
+                  114,
+                  111,
+                  95,
+                  109,
+                  111,
+                  116,
+                  111
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "serial"
+              },
+              {
+                "kind": "account",
+                "path": "concesionario"
+              }
+            ]
+          }
+        },
+        {
+          "name": "venta",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  118,
+                  101,
+                  110,
+                  116,
+                  97
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "moto"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "nombre_concesionario",
+          "type": "string"
+        },
+        {
+          "name": "serial",
+          "type": "string"
+        },
+        {
+          "name": "cedula_cliente",
+          "type": "u32"
+        },
+        {
+          "name": "precio_venta",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "vincular_wallet_cliente",
+      "discriminator": [
+        35,
+        24,
+        114,
+        22,
+        51,
+        250,
+        203,
+        135
+      ],
+      "accounts": [
+        {
+          "name": "owner",
+          "signer": true
+        },
+        {
+          "name": "wallet",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "concesionario",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  110,
+                  99,
+                  101,
+                  115,
+                  105,
+                  111,
+                  110,
+                  97,
+                  114,
+                  105,
+                  111
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario.nombre_concesionario",
+                "account": "Concesionario"
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              }
+            ]
+          }
+        },
+        {
+          "name": "cliente",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  108,
+                  105,
+                  101,
+                  110,
+                  116,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "owner"
+              },
+              {
+                "kind": "account",
+                "path": "cliente.cedula_cliente",
+                "account": "Cliente"
+              }
+            ]
+          }
+        },
+        {
+          "name": "asociacion_cliente",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  115,
+                  111,
+                  99,
+                  105,
+                  97,
+                  99,
+                  105,
+                  111,
+                  110,
+                  95,
+                  99,
+                  108,
+                  105,
+                  101,
+                  110,
+                  116,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario"
+              },
+              {
+                "kind": "account",
+                "path": "cliente"
+              }
+            ]
+          }
+        },
+        {
+          "name": "venta",
+          "docs": [
+            "A real sale is required from this exact dealership, not merely a customer-wide sale counter."
+          ]
+        },
+        {
+          "name": "wallet_cliente",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  97,
+                  108,
+                  108,
+                  101,
+                  116,
+                  95,
+                  99,
+                  108,
+                  105,
+                  101,
+                  110,
+                  116,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "cliente"
+              }
+            ]
+          }
+        },
+        {
+          "name": "indice_wallet_concesionario",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  119,
+                  97,
+                  108,
+                  108,
+                  101,
+                  116,
+                  95,
+                  99,
+                  108,
+                  105,
+                  101,
+                  110,
+                  116,
+                  101,
+                  95,
+                  99,
+                  111,
+                  110,
+                  99,
+                  101,
+                  115,
+                  105,
+                  111,
+                  110,
+                  97,
+                  114,
+                  105,
+                  111
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "concesionario"
+              },
+              {
+                "kind": "account",
+                "path": "wallet"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    }
+  ],
+  "accounts": [
+    {
+      "name": "AsociacionCliente",
+      "discriminator": [
+        87,
+        184,
+        122,
+        178,
+        43,
+        32,
+        96,
+        241
+      ]
+    },
+    {
+      "name": "CanjeServicio",
+      "discriminator": [
+        50,
+        1,
+        93,
+        255,
+        157,
+        135,
+        61,
+        175
+      ]
+    },
+    {
+      "name": "CatalogoServicios",
+      "discriminator": [
+        174,
+        10,
+        23,
+        175,
+        104,
+        198,
+        2,
+        75
+      ]
+    },
+    {
+      "name": "Cliente",
+      "discriminator": [
+        126,
+        253,
+        118,
+        23,
+        130,
+        179,
+        29,
+        228
+      ]
+    },
+    {
+      "name": "Concesionario",
+      "discriminator": [
+        218,
+        52,
+        45,
+        199,
+        219,
+        127,
+        159,
+        179
+      ]
+    },
+    {
+      "name": "Garantia",
+      "discriminator": [
+        152,
+        112,
+        190,
+        199,
+        106,
+        206,
+        94,
+        241
+      ]
+    },
+    {
+      "name": "IndiceWalletConcesionario",
+      "discriminator": [
+        113,
+        62,
+        144,
+        129,
+        191,
+        240,
+        92,
+        1
+      ]
+    },
+    {
+      "name": "KilometrajeMoto",
+      "discriminator": [
+        63,
+        87,
+        70,
+        218,
+        123,
+        102,
+        225,
+        46
+      ]
+    },
+    {
+      "name": "MetadataFidelidad",
+      "discriminator": [
+        14,
+        246,
+        38,
+        45,
+        204,
+        202,
+        117,
+        0
+      ]
+    },
+    {
+      "name": "Moto",
+      "discriminator": [
+        181,
+        97,
+        246,
+        128,
+        209,
+        179,
+        219,
+        228
+      ]
+    },
+    {
+      "name": "ProgramaFidelidad",
+      "discriminator": [
+        56,
+        1,
+        9,
+        133,
+        178,
+        107,
+        116,
+        230
+      ]
+    },
+    {
+      "name": "PuntosVenta",
+      "discriminator": [
+        53,
+        141,
+        188,
+        193,
+        11,
+        101,
+        106,
+        88
+      ]
+    },
+    {
+      "name": "Reclamacion",
+      "discriminator": [
+        89,
+        84,
+        23,
+        130,
+        106,
+        174,
+        206,
+        210
+      ]
+    },
+    {
+      "name": "ReconocimientoColeccion",
+      "discriminator": [
+        223,
+        214,
+        114,
+        209,
+        181,
+        54,
+        198,
+        151
+      ]
+    },
+    {
+      "name": "RegistroGlobal",
+      "discriminator": [
+        178,
+        35,
+        57,
+        239,
+        58,
+        92,
+        157,
+        254
+      ]
+    },
+    {
+      "name": "Servicio",
+      "discriminator": [
+        60,
+        97,
+        215,
+        58,
+        85,
+        67,
+        251,
+        152
+      ]
+    },
+    {
+      "name": "Venta",
+      "discriminator": [
+        46,
+        19,
+        228,
+        71,
+        14,
+        149,
+        86,
+        78
+      ]
+    },
+    {
+      "name": "WalletCliente",
+      "discriminator": [
+        206,
+        39,
+        69,
+        88,
+        47,
+        244,
+        46,
+        203
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "NivInvalido",
+      "msg": "Error, el serial N.I.V debe tener una longitud de 17 caracteres"
+    },
+    {
+      "code": 6001,
+      "name": "PlacaInvalida",
+      "msg": "Error, la placa debe tener una longitud de 7 caracteres"
+    },
+    {
+      "code": 6002,
+      "name": "Unauthorized",
+      "msg": "No tienes autorizacion para realizar esta operacion"
+    },
+    {
+      "code": 6003,
+      "name": "DuracionGarantiaInvalida",
+      "msg": "La duracion de la garantia debe ser mayor a cero"
+    },
+    {
+      "code": 6004,
+      "name": "KilometrajeGarantiaInvalido",
+      "msg": "El kilometraje maximo debe ser mayor a cero"
+    },
+    {
+      "code": 6005,
+      "name": "NombreClienteInvalido",
+      "msg": "El nombre del cliente no puede superar los 50 caracteres"
+    },
+    {
+      "code": 6006,
+      "name": "CedulaInvalida",
+      "msg": "La cedula del cliente debe ser mayor a cero"
+    },
+    {
+      "code": 6007,
+      "name": "ClienteYaAsociado",
+      "msg": "El cliente ya esta asociado a este concesionario"
+    },
+    {
+      "code": 6008,
+      "name": "AsociacionClienteInvalida",
+      "msg": "La asociacion entre cliente y concesionario no es valida"
+    },
+    {
+      "code": 6009,
+      "name": "AsociacionClienteInactiva",
+      "msg": "La asociacion del cliente con este concesionario esta inactiva"
+    },
+    {
+      "code": 6010,
+      "name": "PrecioVentaInvalido",
+      "msg": "El precio de venta debe ser mayor a cero"
+    },
+    {
+      "code": 6011,
+      "name": "DescripcionServicioInvalida",
+      "msg": "La descripcion del servicio no puede superar los 100 caracteres"
+    },
+    {
+      "code": 6012,
+      "name": "GarantiaNoActiva",
+      "msg": "La garantia no se encuentra activa"
+    },
+    {
+      "code": 6013,
+      "name": "GarantiaNoIniciada",
+      "msg": "La garantia aun no ha comenzado"
+    },
+    {
+      "code": 6014,
+      "name": "GarantiaVencida",
+      "msg": "La garantia ha vencido"
+    },
+    {
+      "code": 6015,
+      "name": "KilometrajeGarantiaExcedido",
+      "msg": "El kilometraje supera el limite de la garantia"
+    },
+    {
+      "code": 6016,
+      "name": "DescripcionReclamacionInvalida",
+      "msg": "La descripcion de la reclamacion no puede superar los 100 caracteres"
+    },
+    {
+      "code": 6017,
+      "name": "MotoVendida",
+      "msg": "No se puede eliminar una moto que ya fue vendida"
+    },
+    {
+      "code": 6018,
+      "name": "MotoConHistorial",
+      "msg": "No se puede eliminar una moto que tiene historial de servicios o reclamaciones"
+    },
+    {
+      "code": 6019,
+      "name": "PuntosInvalidos",
+      "msg": "La cantidad de puntos debe ser mayor a cero"
+    },
+    {
+      "code": 6020,
+      "name": "MintNoTransferible",
+      "msg": "El mint debe tener activa la extension NonTransferable de Token-2022"
+    },
+    {
+      "code": 6021,
+      "name": "Token2022Requerido",
+      "msg": "Esta operacion requiere el programa Token-2022"
+    },
+    {
+      "code": 6022,
+      "name": "DecimalesMintInvalidos",
+      "msg": "El mint de fidelizacion debe tener cero decimales"
+    },
+    {
+      "code": 6023,
+      "name": "AutoridadMintInvalida",
+      "msg": "La autoridad del mint no coincide con la PDA del programa"
+    },
+    {
+      "code": 6024,
+      "name": "MintInvalido",
+      "msg": "El mint no coincide con el configurado para este concesionario"
+    },
+    {
+      "code": 6025,
+      "name": "VentaNoCorresponde",
+      "msg": "La venta no corresponde al concesionario o al cliente indicados"
+    },
+    {
+      "code": 6026,
+      "name": "WalletClienteInvalida",
+      "msg": "La wallet no esta vinculada al cliente o no coincide con la cuenta de tokens"
+    },
+    {
+      "code": 6027,
+      "name": "ServicioNoEncontrado",
+      "msg": "El servicio no existe en el catalogo"
+    },
+    {
+      "code": 6028,
+      "name": "ServicioNoDisponible",
+      "msg": "El servicio no esta disponible para canje"
+    },
+    {
+      "code": 6029,
+      "name": "CatalogoLleno",
+      "msg": "El catalogo alcanzo el maximo de servicios"
+    },
+    {
+      "code": 6030,
+      "name": "NombreServicioInvalido",
+      "msg": "El nombre del servicio debe contener entre 1 y 40 caracteres"
+    },
+    {
+      "code": 6031,
+      "name": "SaldoInsuficiente",
+      "msg": "El cliente no tiene suficientes puntos para este servicio"
+    },
+    {
+      "code": 6032,
+      "name": "IdCanjeInvalido",
+      "msg": "El identificador del canje debe ser mayor a cero"
+    },
+    {
+      "code": 6033,
+      "name": "CanjeDuranteGarantia",
+      "msg": "Este servicio de fidelizacion solo puede canjearse cuando la garantia ya no cubre la motocicleta"
+    },
+    {
+      "code": 6034,
+      "name": "GarantiaNoCorresponde",
+      "msg": "La garantia no corresponde a la motocicleta seleccionada"
+    },
+    {
+      "code": 6035,
+      "name": "MotoNoVendida",
+      "msg": "La motocicleta debe estar registrada como vendida"
+    },
+    {
+      "code": 6036,
+      "name": "ContadorInvalido",
+      "msg": "Error: El contador ha alcanzado su valor máximo."
+    },
+    {
+      "code": 6037,
+      "name": "ClienteSinCompras",
+      "msg": "El cliente debe tener al menos una motocicleta comprada en este concesionario para vincular su wallet"
+    },
+    {
+      "code": 6038,
+      "name": "IndiceWalletInvalido",
+      "msg": "El indice de wallet no corresponde al cliente, concesionario o wallet"
+    },
+    {
+      "code": 6039,
+      "name": "MetadataCidInvalido",
+      "msg": "El CID debe contener entre 1 y 100 caracteres alfanuméricos"
+    },
+    {
+      "code": 6040,
+      "name": "KilometrajeMotoInvalido",
+      "msg": "El registro de kilometraje no corresponde a esta moto o concesionario"
+    },
+    {
+      "code": 6041,
+      "name": "KilometrajeDecreciente",
+      "msg": "El kilometraje no puede ser inferior al último valor registrado"
+    },
+    {
+      "code": 6042,
+      "name": "MetadataUriInvalida",
+      "msg": "La URI de metadata no es valida"
+    },
+    {
+      "code": 6043,
+      "name": "ColeccionInvalida",
+      "msg": "La coleccion de reconocimientos no es valida"
+    }
+  ],
+  "types": [
+    {
+      "name": "AsociacionCliente",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "concesionario",
+            "type": "pubkey"
+          },
+          {
+            "name": "cliente",
+            "type": "pubkey"
+          },
+          {
+            "name": "fecha_registro",
+            "type": "i64"
+          },
+          {
+            "name": "activo",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CanjeServicio",
+      "docs": [
+        "Immutable receipt created atomically with the Token-2022 burn."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "concesionario",
+            "type": "pubkey"
+          },
+          {
+            "name": "catalogo_servicios",
+            "type": "pubkey"
+          },
+          {
+            "name": "cliente",
+            "type": "pubkey"
+          },
+          {
+            "name": "wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "venta",
+            "type": "pubkey"
+          },
+          {
+            "name": "moto",
+            "type": "pubkey"
+          },
+          {
+            "name": "kilometraje_actual",
+            "type": "u64"
+          },
+          {
+            "name": "servicio_id",
+            "type": "u8"
+          },
+          {
+            "name": "servicio_nombre",
+            "type": "string"
+          },
+          {
+            "name": "puntos",
+            "type": "u64"
+          },
+          {
+            "name": "fecha_canje",
+            "type": "i64"
+          },
+          {
+            "name": "id_canje",
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CatalogoServicios",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "concesionario",
+            "type": "pubkey"
+          },
+          {
+            "name": "total_servicios",
+            "type": "u8"
+          },
+          {
+            "name": "servicios",
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "ServicioCatalogo"
+                }
+              }
+            }
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Cliente",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "id_cliente",
+            "type": "u32"
+          },
+          {
+            "name": "nombre_cliente",
+            "type": "string"
+          },
+          {
+            "name": "cedula_cliente",
+            "type": "u32"
+          },
+          {
+            "name": "total_motos_cliente",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Concesionario",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "id_concesionario",
+            "type": "u16"
+          },
+          {
+            "name": "nombre_concesionario",
+            "type": "string"
+          },
+          {
+            "name": "rif_concesionario",
+            "type": "string"
+          },
+          {
+            "name": "total_servicios",
+            "type": "u64"
+          },
+          {
+            "name": "total_motos",
+            "type": "u64"
+          },
+          {
+            "name": "total_clientes",
+            "type": "u32"
+          },
+          {
+            "name": "total_ventas",
+            "type": "u64"
+          },
+          {
+            "name": "duracion_garantia_dias",
+            "type": "u16"
+          },
+          {
+            "name": "kilometraje_maximo",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "EstadoGarantia",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Activa"
+          },
+          {
+            "name": "Vencida"
+          },
+          {
+            "name": "Suspendida"
+          },
+          {
+            "name": "Anulada"
+          }
+        ]
+      }
+    },
+    {
+      "name": "EstadoReclamacion",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Pendiente"
+          },
+          {
+            "name": "Aprobada"
+          },
+          {
+            "name": "Rechazada"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Garantia",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "moto",
+            "type": "pubkey"
+          },
+          {
+            "name": "concesionario",
+            "type": "pubkey"
+          },
+          {
+            "name": "fecha_inicio",
+            "type": "i64"
+          },
+          {
+            "name": "fecha_vencimiento",
+            "type": "i64"
+          },
+          {
+            "name": "kilometraje_maximo",
+            "type": "u64"
+          },
+          {
+            "name": "estado",
+            "type": {
+              "defined": {
+                "name": "EstadoGarantia"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "IndiceWalletConcesionario",
+      "docs": [
+        "Enforces one customer per wallet within a dealership.",
+        "The same wallet can have a separate index in another dealership."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "concesionario",
+            "type": "pubkey"
+          },
+          {
+            "name": "wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "cliente",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "KilometrajeMoto",
+      "docs": [
+        "Latest known odometer reading shared by Services, Warranty and Loyalty."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "moto",
+            "type": "pubkey"
+          },
+          {
+            "name": "concesionario",
+            "type": "pubkey"
+          },
+          {
+            "name": "kilometraje_actual",
+            "type": "u64"
+          },
+          {
+            "name": "fecha_actualizacion",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MetadataFidelidad",
+      "docs": [
+        "IPFS references associated with a dealership's loyalty program."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "programa_fidelidad",
+            "type": "pubkey"
+          },
+          {
+            "name": "metadata_cid",
+            "type": "string"
+          },
+          {
+            "name": "image_cid",
+            "type": "string"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Moto",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "serial",
+            "type": "string"
+          },
+          {
+            "name": "placa",
+            "type": "string"
+          },
+          {
+            "name": "marca",
+            "type": "string"
+          },
+          {
+            "name": "modelo",
+            "type": "string"
+          },
+          {
+            "name": "color",
+            "type": "string"
+          },
+          {
+            "name": "garantia",
+            "type": "pubkey"
+          },
+          {
+            "name": "concesionario",
+            "type": "pubkey"
+          },
+          {
+            "name": "servicios",
+            "type": "u64"
+          },
+          {
+            "name": "total_reclamaciones",
+            "type": "u64"
+          },
+          {
+            "name": "vendida",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ProgramaFidelidad",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "concesionario",
+            "type": "pubkey"
+          },
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "puntos_por_venta",
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PuntosVenta",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "venta",
+            "type": "pubkey"
+          },
+          {
+            "name": "cliente",
+            "type": "pubkey"
+          },
+          {
+            "name": "wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "cantidad",
+            "type": "u64"
+          },
+          {
+            "name": "fecha_emision",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Reclamacion",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "concesionario",
+            "type": "pubkey"
+          },
+          {
+            "name": "moto",
+            "type": "pubkey"
+          },
+          {
+            "name": "garantia",
+            "type": "pubkey"
+          },
+          {
+            "name": "fecha_reclamacion",
+            "type": "i64"
+          },
+          {
+            "name": "kilometraje",
+            "type": "u64"
+          },
+          {
+            "name": "descripcion",
+            "type": "string"
+          },
+          {
+            "name": "estado",
+            "type": {
+              "defined": {
+                "name": "EstadoReclamacion"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ReconocimientoColeccion",
+      "docs": [
+        "On-chain source of truth for the Metaplex Core recognition collection and its metadata."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "concesionario",
+            "type": "pubkey"
+          },
+          {
+            "name": "collection",
+            "type": "pubkey"
+          },
+          {
+            "name": "collection_metadata_uri",
+            "type": "string"
+          },
+          {
+            "name": "hito_1_metadata_uri",
+            "type": "string"
+          },
+          {
+            "name": "hito_3_metadata_uri",
+            "type": "string"
+          },
+          {
+            "name": "hito_5_metadata_uri",
+            "type": "string"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "RegistroGlobal",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "total_concesionarios",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Servicio",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "concesionario",
+            "type": "pubkey"
+          },
+          {
+            "name": "moto",
+            "type": "pubkey"
+          },
+          {
+            "name": "fecha_servicio",
+            "type": "i64"
+          },
+          {
+            "name": "kilometraje",
+            "type": "u64"
+          },
+          {
+            "name": "descripcion",
+            "type": "string"
+          },
+          {
+            "name": "costo",
+            "type": "u64"
+          },
+          {
+            "name": "tipo",
+            "type": {
+              "defined": {
+                "name": "TipoServicio"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "ServicioCatalogo",
+      "docs": [
+        "A service offered in exchange for loyalty points."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "id",
+            "type": "u8"
+          },
+          {
+            "name": "nombre",
+            "type": "string"
+          },
+          {
+            "name": "descripcion",
+            "type": "string"
+          },
+          {
+            "name": "puntos",
+            "type": "u64"
+          },
+          {
+            "name": "activo",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "TipoServicio",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Mantenimiento"
+          },
+          {
+            "name": "Reparacion"
+          },
+          {
+            "name": "Garantia"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Venta",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "concesionario",
+            "type": "pubkey"
+          },
+          {
+            "name": "cliente",
+            "type": "pubkey"
+          },
+          {
+            "name": "moto",
+            "type": "pubkey"
+          },
+          {
+            "name": "fecha_venta",
+            "type": "i64"
+          },
+          {
+            "name": "precio_venta",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "WalletCliente",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "cliente",
+            "type": "pubkey"
+          },
+          {
+            "name": "wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    }
+  ]
+}
