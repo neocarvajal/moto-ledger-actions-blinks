@@ -127,10 +127,9 @@ export async function createServiceRedemptionChallenge(token: string, wallet: st
     `${redisKey(token)}:challenge:${wallet}`,
     message,
     "EX",
-    "60",
-    "NX"
+    "60"
   );
-  if (result !== "OK") throw new Error("Ya existe una verificación pendiente para esta wallet. Inténtalo nuevamente en unos segundos.");
+  if (result !== "OK") throw new Error("No se pudo crear el desafío de verificación.");
 }
 
 export async function markServiceRedemptionWalletVerified(token: string, wallet: string) {
