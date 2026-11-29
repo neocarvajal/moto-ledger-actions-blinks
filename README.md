@@ -71,12 +71,16 @@ Con Blinks, la autorización del canje puede iniciarse de forma remota mediante 
 app/
 ├── actions.json/                              # Descubrimiento de Solana Actions
 ├── api/
-│   └── actions/service-redemption/
+│   ├── actions/service-redemption/
+│   │   └── [token]/
+│   │       ├── route.ts                       # Action GET/POST
+│   │       └── verify/
+│   │           ├── challenge/route.ts         # Emisión del desafío
+│   │           └── route.ts                   # Verificación de firma
+│   └── service-redemption/
 │       └── [token]/
-│           ├── route.ts                       # Action GET/POST
-│           └── verify/
-│               ├── challenge/route.ts         # Emisión del desafío
-│               └── route.ts                   # Verificación de firma
+│           ├── select/route.ts                # Selección autenticada del servicio
+│           └── complete/route.ts              # Cierre tras verificar el recibo
 ├── blink/[token]/                             # Trust Layer del Blink
 └── lib/
     ├── service-redemption-store.ts             # Sesiones y credenciales temporales
