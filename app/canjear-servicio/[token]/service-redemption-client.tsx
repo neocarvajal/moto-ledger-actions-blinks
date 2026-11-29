@@ -97,6 +97,7 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
 
     verificationRef.current = connectedWalletAddress;
     let active = true;
+    setAccessToken(null);
     setVerifyingWallet(true);
     setError(null);
 
