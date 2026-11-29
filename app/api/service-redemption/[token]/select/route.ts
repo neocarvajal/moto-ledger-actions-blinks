@@ -3,6 +3,7 @@ import { address } from "@solana/kit";
 import {
   getServiceRedemptionSession,
   updateServiceRedemptionSession,
+  claimServiceRedemptionValue,
   isServiceRedemptionAccessTokenValid,
 } from "../../../../../lib/service-redemption-store";
 import { createAppClient } from "../../../../../lib/solana-client";
@@ -47,6 +48,8 @@ export async function POST(request: Request, context: { params: Promise<{ token:
       status: "ready_to_prepare" as const,
     };
     await validateRedemptionIntentOnChain(chain, candidate);
+    const claimed = await claimServiceRedemptionValue(token, "selection", String(selected.id));
+    if (!claimed) return NextResponse.json({ error: "Ya se seleccionó un servicio para este enlace." }, { status: 409 });
     const updated = await updateServiceRedemptionSession(token, (currentSession) => {
       if (currentSession.status !== "waiting_customer_ready") throw new Error("La solicitud ya fue utilizada.");
       return candidate;
