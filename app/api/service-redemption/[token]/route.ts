@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getServiceRedemptionSession, updateServiceRedemptionSession } from "../../../lib/service-redemption-store";
+import { getServiceRedemptionSession, updateServiceRedemptionSession, isServiceRedemptionAccessTokenValid } from "../../../lib/service-redemption-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -9,6 +9,14 @@ export async function GET(_request: Request, context: { params: Promise<{ token:
     const { token } = await context.params;
     const session = await getServiceRedemptionSession(token);
     if (!session) return NextResponse.json({ error: "La solicitud expiró o ya no existe." }, { status: 404 });
+    const accessToken = _request.headers.get("x-wallet-verification");
+    const authorized = await isServiceRedemptionAccessTokenValid(token, session.walletAddress, accessToken);
+    if (!authorized) {
+      return NextResponse.json(
+        { walletRequired: true, status: session.status, cluster: session.cluster, expiresAt: session.expiresAt },
+        { headers: { "Cache-Control": "no-store, private, max-age=0", Pragma: "no-cache" } },
+      );
+    }
     return NextResponse.json(session, { headers: { "Cache-Control": "no-store, private, max-age=0", Pragma: "no-cache" } });
   } catch {
     return NextResponse.json({ error: "Solicitud de canje inválida." }, { status: 400 });
