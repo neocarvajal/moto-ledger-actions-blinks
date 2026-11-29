@@ -9,79 +9,45 @@ import { registroProgram } from "./moto-ledger/src/generated/programs/registro";
 
 export type ClusterMoniker = "devnet" | "testnet" | "mainnet" | "localnet";
 
-export const CLUSTERS: ClusterMoniker[] = [
-  "devnet",
-  "testnet",
-  "mainnet",
-  "localnet",
-];
+export const CLUSTERS: ClusterMoniker[] = ["devnet"];
 
-export const CLUSTER_URLS: Record<ClusterMoniker, string> = {
-  devnet: "https://api.devnet.solana.com",
-  testnet: "https://api.testnet.solana.com",
-  mainnet: "https://api.mainnet-beta.solana.com",
-  localnet: "http://localhost:8899",
-};
-
-export const WS_URLS: Record<ClusterMoniker, string> = {
-  devnet: "wss://api.devnet.solana.com",
-  testnet: "wss://api.testnet.solana.com",
-  mainnet: "wss://api.mainnet-beta.solana.com",
-  localnet: "ws://localhost:8900",
-};
-
-const GENESIS_HASHES: Record<Exclude<ClusterMoniker, "localnet">, string> = {
-  devnet: "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
-  testnet: "4uhcVJyU9pJkvQyS88uRDiswHXSCkY3zQawwpjk2NsNY",
-  mainnet: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-};
-
-const WALLET_CHAINS: Record<ClusterMoniker, `solana:${string}`> = {
-  devnet: "solana:devnet",
-  testnet: "solana:testnet",
-  mainnet: "solana:mainnet",
-  localnet: "solana:devnet",
-};
+const DEVNET_RPC_URL = "https://api.devnet.solana.com";
+const DEVNET_WS_URL = "wss://api.devnet.solana.com";
+const DEVNET_GENESIS_HASH = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
 
 export type RpcUrlOverrides = {
   rpcUrl: string;
   rpcSubscriptionsUrl: string;
 };
 
+function isDevnetUrl(url: string): boolean {
+  const value = url.trim().toLowerCase();
+  return value.includes("devnet");
+}
+
 export function getDeclaredRpcUrl(): string {
-  return process.env.NEXT_PUBLIC_SOLANA_RPC_URL ?? CLUSTER_URLS.devnet;
+  const configured = process.env.NEXT_PUBLIC_SOLANA_RPC_URL;
+  return configured && isDevnetUrl(configured) ? configured : DEVNET_RPC_URL;
 }
 
 export function getDeclaredWsUrl(): string {
-  return process.env.NEXT_PUBLIC_SOLANA_WS_URL ?? WS_URLS.devnet;
+  const configured = process.env.NEXT_PUBLIC_SOLANA_WS_URL;
+  return configured && isDevnetUrl(configured) ? configured : DEVNET_WS_URL;
 }
 
-/** Cluster inferido del endpoint declarado, usado como valor inicial y fallback. */
-export function clusterFromRpcUrl(url: string): ClusterMoniker {
-  const value = url.trim().toLowerCase();
-  if (/(^|\/\/)(localhost|127\.0\.0\.1|0\.0\.0\.0)(:|\/|$)/.test(value) || value.includes("[::1]")) {
-    return "localnet";
-  }
-  if (value.includes("testnet")) return "testnet";
-  if (value.includes("mainnet")) return "mainnet";
+/** La dapp opera solo en devnet. */
+export function clusterFromRpcUrl(_url: string): ClusterMoniker {
   return "devnet";
 }
 
-/** Cluster real confirmado por el genesis hash devuelto por el RPC. */
-export function clusterFromGenesisHash(hash: string | null | undefined): ClusterMoniker | null {
-  if (!hash) return null;
-  const entry = (Object.entries(GENESIS_HASHES) as [Exclude<ClusterMoniker, "localnet">, string][])
-    .find(([, expected]) => expected === hash);
-  return entry?.[0] ?? null;
+/** La dapp opera solo en devnet. */
+export function clusterFromGenesisHash(_hash: string | null | undefined): ClusterMoniker | null {
+  return "devnet";
 }
 
-/**
- * La blockchain es la fuente de la verdad: preguntamos el genesis hash al RPC
- * declarado. Si no responde, conservamos la inferencia del endpoint.
- */
+/** La dapp opera solo en devnet; se confirma el genesis hash cuando es posible. */
 export async function resolveDeclaredCluster(signal?: AbortSignal): Promise<ClusterMoniker> {
   const rpcUrl = getDeclaredRpcUrl();
-  const fallback = clusterFromRpcUrl(rpcUrl);
   try {
     const response = await fetch(rpcUrl, {
       method: "POST",
@@ -90,40 +56,27 @@ export async function resolveDeclaredCluster(signal?: AbortSignal): Promise<Clus
       cache: "no-store",
       signal,
     });
-    if (!response.ok) return fallback;
+    if (!response.ok) return "devnet";
     const payload = await response.json() as { result?: string; error?: unknown };
-    return clusterFromGenesisHash(payload.result) ?? fallback;
+    if (payload.result && payload.result !== DEVNET_GENESIS_HASH) {
+      console.warn("El RPC declarado no corresponde a devnet; se usará el RPC público de devnet.");
+    }
   } catch {
-    return fallback;
+    // Sin conectividad al RPC declarado; el cliente usará el RPC devnet configurado.
   }
-}
-
-function rpcUrlForCluster(cluster: ClusterMoniker, urls?: RpcUrlOverrides): string {
-  if (urls?.rpcUrl) return urls.rpcUrl;
-  const configured = process.env.NEXT_PUBLIC_SOLANA_RPC_URL;
-  return configured && clusterFromRpcUrl(configured) === cluster
-    ? configured
-    : CLUSTER_URLS[cluster];
-}
-
-function wsUrlForCluster(cluster: ClusterMoniker, urls?: RpcUrlOverrides): string {
-  if (urls?.rpcSubscriptionsUrl) return urls.rpcSubscriptionsUrl;
-  const configured = process.env.NEXT_PUBLIC_SOLANA_WS_URL;
-  return configured && clusterFromRpcUrl(configured) === cluster
-    ? configured
-    : WS_URLS[cluster];
+  return "devnet";
 }
 
 export function createAppClient(
-  cluster: ClusterMoniker,
+  _cluster: ClusterMoniker,
   urls?: RpcUrlOverrides
 ) {
   return createClient()
-    .use(walletSigner({ chain: WALLET_CHAINS[cluster] }))
+    .use(walletSigner({ chain: "solana:devnet" }))
     .use(
       solanaRpc({
-        rpcUrl: rpcUrlForCluster(cluster, urls),
-        rpcSubscriptionsUrl: wsUrlForCluster(cluster, urls),
+        rpcUrl: urls?.rpcUrl ?? getDeclaredRpcUrl(),
+        rpcSubscriptionsUrl: urls?.rpcSubscriptionsUrl ?? getDeclaredWsUrl(),
         transactionConfig: {
           version: 1,
           priorityFeeLamports: lamports(5_000n),

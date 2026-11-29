@@ -54,15 +54,10 @@ export type IssuedRecognition = {
   imageUri: string;
 };
 
-const RPC_URLS: Record<ClusterMoniker, string> = {
-  devnet: "https://api.devnet.solana.com",
-  testnet: "https://api.testnet.solana.com",
-  mainnet: "https://api.mainnet-beta.solana.com",
-  localnet: "http://localhost:8899",
-};
+const DEVNET_RPC_URL = "https://api.devnet.solana.com";
 
-export function recognitionRpcUrl(cluster: ClusterMoniker) {
-  return RPC_URLS[cluster];
+export function recognitionRpcUrl(_cluster: ClusterMoniker) {
+  return DEVNET_RPC_URL;
 }
 
 export function recognitionMilestone(purchases: number): RecognitionMilestone | null {
@@ -97,8 +92,8 @@ export async function verifyRecognitionCoreCollection(
   return fetchCollection(umi, publicKey(collection));
 }
 
-function createRecognitionUmi(cluster: ClusterMoniker): Umi {
-  return createUmi(RPC_URLS[cluster]).use(mplCore());
+function createRecognitionUmi(_cluster: ClusterMoniker): Umi {
+  return createUmi(DEVNET_RPC_URL).use(mplCore());
 }
 
 type UmiInstruction = {

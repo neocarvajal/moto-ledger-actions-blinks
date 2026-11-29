@@ -198,7 +198,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Revisa el nombre, símbolo y descripción de la metadata." }, { status: 400 });
     }
     if (
-      !["devnet", "mainnet-beta"].includes(clusterValue) ||
+      clusterValue !== "devnet" ||
       !Number.isSafeInteger(timestampValue) ||
       Math.abs(Date.now() - timestampValue) > 5 * 60 * 1000 ||
       !/^[a-f0-9]{32,64}$/i.test(nonce) ||

@@ -23,11 +23,7 @@ function ensureMobileWalletAdapterRegistered(): Promise<void> {
             icon: "icon.svg",
           },
           authorizationCache: createDefaultAuthorizationCache(),
-          chains: [
-            "solana:devnet",
-            "solana:testnet",
-            "solana:mainnet",
-          ] as const,
+          chains: ["solana:devnet"] as const,
           chainSelector: createDefaultChainSelector(),
           onWalletNotFound: createDefaultWalletNotFoundHandler(),
         });

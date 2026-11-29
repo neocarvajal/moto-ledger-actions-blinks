@@ -9,7 +9,7 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const CLUSTERS: RedemptionCluster[] = ["devnet", "testnet", "mainnet"];
+const CLUSTERS: RedemptionCluster[] = ["devnet"];
 
 export async function POST(request: Request) {
   try {

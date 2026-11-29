@@ -2,11 +2,7 @@ import type { WalletLinkCluster } from "./wallet-link-store";
 
 const PROGRAM_ADDRESS = "64dHKqRTBciEidqLJqCvTWEGWkR1QqyYDZgomMt9AWCj";
 const WALLET_CLIENTE_DISCRIMINATOR = Buffer.from([206, 39, 69, 88, 47, 244, 46, 203]);
-const RPC_URLS: Record<Exclude<WalletLinkCluster, "localnet">, string> = {
-  devnet: "https://api.devnet.solana.com",
-  testnet: "https://api.testnet.solana.com",
-  mainnet: "https://api.mainnet-beta.solana.com",
-};
+const DEVNET_RPC_URL = "https://api.devnet.solana.com";
 
 type RpcAccount = {
   pubkey: string;
@@ -49,8 +45,8 @@ function decodeBase58(value: string) {
   return Buffer.from(bytes);
 }
 
-async function rpc<T>(cluster: Exclude<WalletLinkCluster, "localnet">, method: string, params: unknown[]) {
-  const response = await fetch(RPC_URLS[cluster], {
+async function rpc<T>(_cluster: Exclude<WalletLinkCluster, "localnet">, method: string, params: unknown[]) {
+  const response = await fetch(DEVNET_RPC_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: "moto-ledger-wallet-uniqueness", method, params }),

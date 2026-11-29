@@ -4,67 +4,46 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
-  useState,
   type ReactNode,
 } from "react";
 import type { ClusterMoniker } from "../lib/solana-client";
-import {
-  CLUSTERS,
-  clusterFromRpcUrl,
-  getDeclaredRpcUrl,
-  resolveDeclaredCluster,
-} from "../lib/solana-client";
+import { CLUSTERS } from "../lib/solana-client";
 import { getExplorerUrl } from "../lib/explorer";
 
 type ClusterContextValue = {
-  /** Red efectiva: override de sesión on-chain o red declarada por RPC. */
+  /** La dapp opera solo en devnet. */
   cluster: ClusterMoniker;
-  /** Red declarada por el RPC/blockchain configurado. */
+  /** Red declarada por RPC/blockchain; siempre devnet en esta dapp. */
   declaredCluster: ClusterMoniker;
-  /** Fija un override temporal (p. ej. sesión Blink con cluster propio). */
+  /** No-op: la dapp no permite cambiar de red. */
   setCluster: (cluster: ClusterMoniker) => void;
-  /** Limpia el override y vuelve a la red declarada por RPC/blockchain. */
+  /** No-op: la dapp no permite cambiar de red. */
   clearCluster: () => void;
   getExplorerUrl: (path: string) => string;
 };
 
 const ClusterContext = createContext<ClusterContextValue | null>(null);
 
+const DEVNET: ClusterMoniker = "devnet";
+
+const STATIC_VALUE: ClusterContextValue = {
+  cluster: DEVNET,
+  declaredCluster: DEVNET,
+  setCluster: () => {},
+  clearCluster: () => {},
+  getExplorerUrl: (path: string) => getExplorerUrl(path, DEVNET),
+};
+
 export { CLUSTERS };
 
 export function ClusterProvider({ children }: { children: ReactNode }) {
-  const initial = clusterFromRpcUrl(getDeclaredRpcUrl());
-  const [declaredCluster, setDeclaredCluster] = useState<ClusterMoniker>(initial);
-  const [overrideCluster, setOverrideCluster] = useState<ClusterMoniker | null>(null);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void resolveDeclaredCluster(controller.signal).then((detected) => {
-      setDeclaredCluster((current) => (current === detected ? current : detected));
-    });
-    return () => controller.abort();
-  }, []);
-
-  const setCluster = useCallback((next: ClusterMoniker) => {
-    setOverrideCluster(next);
-  }, []);
-
-  const clearCluster = useCallback(() => {
-    setOverrideCluster(null);
-  }, []);
-
-  const cluster = overrideCluster ?? declaredCluster;
-
   const explorerUrl = useCallback(
-    (path: string) => getExplorerUrl(path, cluster),
-    [cluster]
+    (path: string) => getExplorerUrl(path, DEVNET),
+    []
   );
-
+  const value = STATIC_VALUE.getExplorerUrl === explorerUrl ? STATIC_VALUE : { ...STATIC_VALUE, getExplorerUrl: explorerUrl };
   return (
-    <ClusterContext.Provider
-      value={{ cluster, declaredCluster, setCluster, clearCluster, getExplorerUrl: explorerUrl }}
-    >
+    <ClusterContext.Provider value={value}>
       {children}
     </ClusterContext.Provider>
   );

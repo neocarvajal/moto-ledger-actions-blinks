@@ -15,7 +15,7 @@ const ACTIONS_HEADERS = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization, Accept-Encoding",
   "Access-Control-Expose-Headers": "X-Action-Version, X-Blockchain-Ids, X-Blockchain-Id",
   "X-Action-Version": "2.4",
-  "X-Blockchain-Ids": "solana:devnet,solana:testnet,solana:mainnet",
+  "X-Blockchain-Ids": "solana:devnet",
   "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
 };
 
