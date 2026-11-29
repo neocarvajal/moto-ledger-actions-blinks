@@ -25,6 +25,7 @@ type TrustData = {
     cluster: string;
     expiresAt: number;
     services: { id: number; nombre: string; descripcion: string; puntos: string }[];
+    selectedServiceId: number | null;
   };
 };
 
@@ -152,6 +153,7 @@ export function BlinkTrustClient({ token }: { token: string }) {
         if (active) {
           setAccessToken(verified.accessToken);
           setTrust(verified.trust);
+          setSelectedServiceId(verified.trust.redemption.selectedServiceId ?? null);
           setVerifiedWalletAddress(connectedAddress);
         }
       } catch (cause) {
@@ -277,7 +279,7 @@ export function BlinkTrustClient({ token }: { token: string }) {
                           {service.descripcion && <p className="mt-1 text-[10px] text-[#68717b]">{service.descripcion}</p>}
                           <p className="mt-2 text-xs font-bold text-[#e60012]">{BigInt(service.puntos).toLocaleString("es-VE")} puntos</p>
                         </div>
-                        <button type="button" disabled={selectedServiceId !== null || selectingServiceId !== null || data.disabled} onClick={() => void selectService(service.id)} className="shrink-0 rounded-lg bg-[#e60012] px-3 py-2 text-[10px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
+                        <button type="button" disabled={selectedServiceId !== null || selectingServiceId !== null} onClick={() => void selectService(service.id)} className="shrink-0 rounded-lg bg-[#e60012] px-3 py-2 text-[10px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
                           {selectedServiceId === service.id ? "Seleccionado" : selectingServiceId === service.id ? "Enviando…" : "Elegir"}
                         </button>
                       </div>
