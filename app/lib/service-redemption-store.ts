@@ -96,6 +96,13 @@ export async function createServiceRedemptionSession(
   if (!Number.isInteger(input.servicioId) || input.servicioId < 0 || input.servicioId > 255) {
     throw new Error("El servicio seleccionado no es válido.");
   }
+  const initialService = input.catalogServices.find((item) => item.id === input.servicioId);
+  if (!initialService || initialService.nombre !== input.servicioNombre || initialService.puntos !== input.puntos) {
+    throw new Error("El servicio inicial debe pertenecer al catálogo enviado.");
+  }
+  if (new Set(input.catalogServices.map((item) => item.id)).size !== input.catalogServices.length) {
+    throw new Error("El catálogo contiene identificadores de servicio duplicados.");
+  }
   if (!/^\d+$/.test(input.puntos) || BigInt(input.puntos) <= 0n) {
     throw new Error("La cantidad de puntos no es válida.");
   }
