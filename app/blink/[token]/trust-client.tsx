@@ -242,7 +242,11 @@ export function BlinkTrustClient({ token }: { token: string }) {
           <div className="mt-5 space-y-2">
             <p className="text-xs font-semibold text-[#424950]">Conecta la wallet registrada en este concesionario</p>
             {wallets.length === 0 ? (
-              <p className="rounded-lg bg-[#f7f8fa] p-3 text-xs text-[#68717b]">No se detectaron wallets. Abre esta página en un navegador con una wallet Solana instalada.</p>
+              <div className="rounded-lg bg-[#f7f8fa] p-3 text-xs leading-relaxed text-[#68717b]">
+                <p>No se detectaron wallets. En Android abre este enlace directamente en Chrome (no dentro de la app de Phantom/Solflare) y acepta el permiso de <strong>acceso a la red local</strong>.</p>
+                <p className="mt-2">Si Chrome ya lo bloqueó, toca el candado de la barra de direcciones → <strong>Configuración del sitio</strong> → <strong>Acceso a red local</strong> → <strong>Permitir</strong> y vuelve a cargar.</p>
+                <button type="button" onClick={() => window.location.reload()} className="mt-3 rounded-lg border border-[#e2e5e8] bg-white px-3 py-2 text-[10px] font-semibold text-[#424950] hover:bg-[#f7f8fa]">Volver a detectar wallets</button>
+              </div>
             ) : wallets.map((wallet) => (
               <button key={wallet.name} type="button" disabled={connecting} onClick={() => { void connect(wallet).catch((cause) => setError(cause instanceof Error ? cause.message : "No se pudo conectar la wallet.")); }} className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-[#e2e5e8] px-4 py-3 text-left text-xs font-semibold text-[#424950] hover:border-[#e60012] disabled:opacity-50">
                 {wallet.icon && <Image src={wallet.icon} alt="" width={24} height={24} unoptimized className="h-6 w-6 rounded-md" />}

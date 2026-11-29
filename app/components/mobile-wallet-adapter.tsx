@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 let registration: Promise<void> | null = null;
 
-function ensureMobileWalletAdapterRegistered() {
-  if (typeof window === "undefined" || registration) return;
+function ensureMobileWalletAdapterRegistered(): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
+  if (registration) return registration;
 
   registration = import("@solana-mobile/wallet-standard-mobile")
     .then(
@@ -19,7 +20,7 @@ function ensureMobileWalletAdapterRegistered() {
           appIdentity: {
             name: "MotoLedger",
             uri: window.location.origin,
-            icon: "icon.svg",
+            icon: new URL("/icon.svg", window.location.origin).toString(),
           },
           authorizationCache: createDefaultAuthorizationCache(),
           chains: [
@@ -36,12 +37,20 @@ function ensureMobileWalletAdapterRegistered() {
       registration = null;
       console.warn("No se pudo registrar Mobile Wallet Adapter:", error);
     });
+
+  return registration;
 }
 
-export function MobileWalletAdapterRegistration() {
+export function MobileWalletAdapterRegistration({ children }: { children: ReactNode }) {
+  const [ready, setReady] = useState(false);
+
   useEffect(() => {
-    ensureMobileWalletAdapterRegistered();
+    let active = true;
+    void ensureMobileWalletAdapterRegistered().finally(() => {
+      if (active) setReady(true);
+    });
+    return () => { active = false; };
   }, []);
 
-  return null;
+  return ready ? <>{children}</> : null;
 }

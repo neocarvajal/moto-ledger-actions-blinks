@@ -9,8 +9,9 @@ import { AppClientProvider } from "../lib/client-provider";
 export function Providers({ children }: PropsWithChildren) {
   return (
     <ClusterProvider>
-      <MobileWalletAdapterRegistration />
-      <AppClientProvider>{children}</AppClientProvider>
+      <MobileWalletAdapterRegistration>
+        <AppClientProvider>{children}</AppClientProvider>
+      </MobileWalletAdapterRegistration>
       <Toaster position="bottom-right" richColors />
     </ClusterProvider>
   );
