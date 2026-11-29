@@ -4,7 +4,7 @@ import {
   getBase64Encoder,
   getTransactionDecoder,
 } from "@solana/kit";
-import { getServiceRedemptionSession } from "../../../../lib/service-redemption-store";
+import { getServiceRedemptionSession, isServiceRedemptionWalletVerified } from "../../../../lib/service-redemption-store";
 import { createAppClient } from "../../../../lib/solana-client";
 import { validateRedemptionIntentOnChain } from "../../../../lib/service-redemption-chain-validation";
 
@@ -93,6 +93,10 @@ export async function POST(
 
     if (body.account !== session.walletAddress) {
       return json({ error: "La wallet conectada no coincide con la wallet vinculada al cliente en MotoLedger." }, 403);
+    }
+
+    if (!(await isServiceRedemptionWalletVerified(token, body.account))) {
+      return json({ error: "Primero verifica la propiedad de esta wallet en MotoLedger Trust Layer." }, 403);
     }
 
     const chain = createAppClient(session.cluster);
