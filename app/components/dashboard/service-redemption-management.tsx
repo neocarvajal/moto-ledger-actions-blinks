@@ -599,7 +599,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
         </section>
         {selectedSaleRecord && <label className="mt-3 block text-[10px] font-semibold text-[#68717b]">Kilometraje al generar el enlace
           <input inputMode="numeric" value={mileage} onChange={(event) => setMileage(event.target.value.replace(/[^0-9]/g, ""))} placeholder="Ej. 12500" className="mt-1 w-full rounded-lg border border-[#e2e5e8] p-3 text-xs text-[#252a30]" />
-          <span className="mt-1 block text-[9px] font-normal text-[#858d96]">Se utiliza la última lectura registrada; puedes actualizarla si acabas de recibir la moto. No se admite un valor inferior.</span>
+          <span className="mt-1 block text-[9px] font-normal text-[#858d96]">Se precarga la última lectura registrada. El concesionario declara la lectura al recibir la moto; el sistema no verifica físicamente el odómetro.</span>
         </label>}
       )}
 
