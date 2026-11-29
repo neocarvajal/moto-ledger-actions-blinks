@@ -4,7 +4,7 @@ import {
   getBase64Encoder,
   getTransactionDecoder,
 } from "@solana/kit";
-import { getServiceRedemptionSession, isServiceRedemptionWalletVerified } from "../../../../lib/service-redemption-store";
+import { getServiceRedemptionSession, isServiceRedemptionAccessTokenValid } from "../../../../lib/service-redemption-store";
 import { createAppClient } from "../../../../lib/solana-client";
 import { validateRedemptionIntentOnChain } from "../../../../lib/service-redemption-chain-validation";
 
@@ -46,6 +46,11 @@ export async function GET(
 
     // Public Action metadata must not reveal customer identity, wallet, balance,
     // vehicle, service details, or the private redemption intent.
+    const actionUrl = new URL(request.url);
+    const proof = actionUrl.searchParams.get("proof");
+    actionUrl.search = "";
+    if (proof) actionUrl.searchParams.set("proof", proof);
+
     return json({
       type: "action",
       icon: new URL("/og-image.png", request.url).toString(),
@@ -59,7 +64,7 @@ export async function GET(
           {
             type: "transaction",
             label: "Autorizar canje de puntos",
-            href: (() => { const url = new URL(request.url); url.search = ""; return url.toString(); })(),
+            href: actionUrl.toString(),
             parameters: [],
           },
         ],
@@ -95,7 +100,8 @@ export async function POST(
       return json({ error: "La wallet conectada no coincide con la wallet vinculada al cliente en MotoLedger." }, 403);
     }
 
-    if (!(await isServiceRedemptionWalletVerified(token, body.account))) {
+    const proof = new URL(request.url).searchParams.get("proof");
+    if (!(await isServiceRedemptionAccessTokenValid(token, body.account, proof))) {
       return json({ error: "Primero verifica la propiedad de esta wallet en MotoLedger Trust Layer." }, 403);
     }
 
