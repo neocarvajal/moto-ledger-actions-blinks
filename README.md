@@ -186,7 +186,16 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 
 - Upstash es necesario para almacenar las sesiones, desafíos y credenciales temporales.
 - Configura la URL pública de la aplicación para generar enlaces que puedan abrirse desde otras plataformas.
-- El cliente Solana utiliza la configuración RPC del proyecto.
+- El cliente Solana utiliza la configuración RPC del proyecto a través de `NEXT_PUBLIC_SOLANA_RPC_URL` y `NEXT_PUBLIC_SOLANA_WS_URL`.
+- En el entorno de desarrollo actual, esas variables apuntan a Helius Devnet:
+
+  ```dotenv
+  NEXT_PUBLIC_SOLANA_RPC_URL=https://devnet.helius-rpc.com/?api-key=<HELIUS_API_KEY>
+  NEXT_PUBLIC_SOLANA_WS_URL=wss://devnet.helius-rpc.com/?api-key=<HELIUS_API_KEY>
+  ```
+
+- La aplicación solo acepta URLs que contengan `devnet`; cualquier configuración no devnet se ignora y se usa el RPC público de devnet.
+- Estas variables son `NEXT_PUBLIC_*`, por lo que el navegador puede verlas. Usa una clave de Helius restringida a devnet y no reutilices una clave privada de producción.
 - Nunca subas tokens, claves API ni archivos de entorno con secretos al repositorio.
 
 Inicia el servidor de desarrollo:
