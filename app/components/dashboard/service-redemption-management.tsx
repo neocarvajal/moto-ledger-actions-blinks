@@ -15,7 +15,6 @@ import {
   setTransactionMessageFeePayerSigner,
   setTransactionMessageLifetimeUsingBlockhash,
   type Base58EncodedBytes,
-  type Base64EncodedWireTransaction,
 } from "@solana/kit";
 import { useConnectedWallet } from "@solana/kit-plugin-wallet/react";
 import { TOKEN_2022_PROGRAM_ADDRESS } from "@solana-program/token-2022";
@@ -53,7 +52,7 @@ type SelectedSale = Sale & {
 type Service = { id: number; nombre: string; descripcion: string; puntos: bigint; activo: boolean };
 type Opportunity = { customerAddress: string; customerName: string; saleAddress: string; motoAddress: string; model: string; mileage: bigint; warrantyActive: boolean; wallet: string | null; balance: bigint };
 type RedemptionSession = { token: string; ownerToken: string; url: string; expiresAt: number; idCanje: string; status?: string };
-type Receipt = { signature: string; address: string; points: bigint };
+type Receipt = { signature: string | null; address: string; points: bigint };
 
 function shortAddress(value: string) {
   return value.length > 18 ? `${value.slice(0, 8)}…${value.slice(-7)}` : value;
@@ -432,10 +431,24 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
     if (!session) return;
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     const poll = window.setInterval(() => {
-      void fetch(`/api/service-redemption/${session.token}`, { cache: "no-store", headers: { "x-owner-verification": session.ownerToken } })
+      void fetch(`/api/service-redemption/${session.token}`, {
+        cache: "no-store",
+        headers: { "x-owner-verification": session.ownerToken },
+      })
         .then(async (response) => {
           if (!response.ok) throw new Error("La solicitud Blink expiró.");
-          return response.json() as Promise<{ status: string; signedTransaction: string | null; idCanje: string; lastValidBlockHeight: string; servicioId: number; venta: string; moto: string }>;
+          return response.json() as Promise<{
+            status: string;
+            idCanje: string;
+            servicioId: number;
+            puntos: string;
+            cliente: string;
+            walletAddress: string;
+            concesionario: string;
+            mint: string;
+            venta: string;
+            moto: string;
+          }>;
         })
         .then((data) => {
           setSession((current) => current ? { ...current, status: data.status } : current);
@@ -444,61 +457,73 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
             preparingRef.current = true;
             void prepareRedemptionTransaction(session.token, session.idCanje, data.servicioId, data.venta, data.moto).catch(async (error) => {
               const message = error instanceof Error ? error.message : "No se pudo preparar el enlace Blink.";
-              setSessionError(message); toast.error(message);
-              await fetch(`/api/service-redemption/${session.token}`, { method: "DELETE", cache: "no-store", headers: { "x-owner-verification": session.ownerToken } }).catch(() => undefined);
+              setSessionError(message);
+              toast.error(message);
+              await fetch(`/api/service-redemption/${session.token}`, {
+                method: "DELETE",
+                cache: "no-store",
+                headers: { "x-owner-verification": session.ownerToken },
+              }).catch(() => undefined);
               setSession(null);
             }).finally(() => { preparingRef.current = false; });
           }
-          if (data.status === "signed" && data.signedTransaction && !sendingRef.current) {
+
+          // Standard Solana Actions wallets broadcast the transaction themselves.
+          // The dashboard completes the session only after finding the on-chain receipt.
+          if (data.status === "waiting_customer_signature" && !sendingRef.current) {
             sendingRef.current = true;
             void (async () => {
               try {
-                const currentBlockHeight = await client.rpc.getBlockHeight({ commitment: "confirmed" }).send();
-                if (currentBlockHeight > BigInt(data.lastValidBlockHeight)) {
-                  setSession(null);
-                  throw new Error("La transacción caducó en Solana antes de enviarse. Genera un nuevo enlace Blink para continuar.");
-                }
-                const signature = await client.rpc.sendTransaction(data.signedTransaction as Base64EncodedWireTransaction, {
-                  encoding: "base64", preflightCommitment: "confirmed", maxRetries: 3n,
-                }).send();
-                let confirmed = false;
-                for (let attempt = 0; attempt < 30; attempt += 1) {
-                  const status = (await client.rpc.getSignatureStatuses([signature]).send()).value[0];
-                  if (status?.err) throw new Error(`Solana rechazó el canje: ${JSON.stringify(status.err)}`);
-                  if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") { confirmed = true; break; }
-                  await new Promise((resolve) => window.setTimeout(resolve, 1500));
-                }
-                if (!confirmed) throw new Error("La transacción fue enviada, pero aún no tiene confirmación. Revisa la firma en Explorer.");
                 const idCanje = BigInt(data.idCanje);
-                const [receiptPda] = await deriveCanjeServicioPda(address(selectedCustomer), idCanje);
+                const [receiptPda] = await deriveCanjeServicioPda(address(data.cliente), idCanje);
                 const receiptAccount = await client.registro.accounts.canjeServicio.fetch(receiptPda).catch(() => null);
-                if (!receiptAccount) throw new Error(`La transacción confirmó, pero no se encontró el recibo esperado. Firma: ${signature}`);
+                if (!receiptAccount) return;
+
                 const receiptData = receiptAccount.data;
-                const serviceForReceipt = services.find((item) => item.id === data.servicioId);
-                if (!serviceForReceipt) throw new Error("El servicio seleccionado no está en el catálogo local.");
-                if (receiptData.cliente !== selectedCustomer || receiptData.wallet !== wallet ||
-                    receiptData.concesionario !== concesionario || receiptData.mint !== mint ||
-                    receiptData.idCanje !== idCanje || receiptData.servicioId !== serviceForReceipt.id ||
-                    receiptData.puntos !== serviceForReceipt.puntos ||
-                    receiptData.venta !== selectedSaleRecord?.address ||
-                    receiptData.moto !== selectedSaleRecord?.data.moto) {
-                  throw new Error(`El recibo on-chain no coincide con la intención firmada. Firma: ${signature}`);
+                if (
+                  receiptData.cliente !== data.cliente ||
+                  receiptData.wallet !== data.walletAddress ||
+                  receiptData.concesionario !== data.concesionario ||
+                  receiptData.mint !== data.mint ||
+                  receiptData.idCanje !== idCanje ||
+                  receiptData.servicioId !== data.servicioId ||
+                  receiptData.puntos !== BigInt(data.puntos) ||
+                  receiptData.venta !== data.venta ||
+                  receiptData.moto !== data.moto
+                ) {
+                  throw new Error("El recibo on-chain no coincide con la solicitud Blink.");
                 }
+
+                const signatures = await client.rpc.getSignaturesForAddress(receiptPda, { limit: 1 }).send();
+                const signature = signatures.value[0]?.signature ?? null;
+                const completed = await fetch(`/api/service-redemption/${session.token}/complete`, {
+                  method: "POST",
+                  cache: "no-store",
+                  headers: { "x-owner-verification": session.ownerToken },
+                });
+                const completion = await completed.json() as { error?: string };
+                if (!completed.ok) throw new Error(completion.error ?? "No se pudo cerrar la sesión Blink.");
+
                 setReceipt({ signature, address: receiptPda, points: receiptData.puntos });
-                toast.success("Canje registrado en Solana y puntos quemados.");
-                setSession(null); setShowCancelConfirm(false);
-                await loadChainData(); await loadCustomerBalance();
+                toast.success("Canje confirmado en Solana y recibo verificado.");
+                setSession(null);
+                setShowCancelConfirm(false);
+                await loadChainData();
+                await loadCustomerBalance();
               } catch (error) {
-                const message = error instanceof Error ? error.message : "No se pudo finalizar el canje.";
-                setSessionError(message); toast.error(message);
-              } finally { sendingRef.current = false; }
+                const message = error instanceof Error ? error.message : "No se pudo verificar el recibo del canje.";
+                setSessionError(message);
+                toast.error(message);
+              } finally {
+                sendingRef.current = false;
+              }
             })();
           }
         })
         .catch((error) => toast.error(error instanceof Error ? error.message : "No se pudo consultar el estado del Blink."));
     }, 2000);
     return () => { window.clearInterval(timer); window.clearInterval(poll); };
-  }, [session, client, selectedCustomer, wallet, mint, concesionario, services, selectedSaleRecord, loadChainData, loadCustomerBalance, prepareRedemptionTransaction]);
+  }, [session, client, services, loadChainData, loadCustomerBalance, prepareRedemptionTransaction]);
 
   const startRedemption = async () => {
     if (cluster === "localnet") { toast.error("Los enlaces Blink requieren una red pública accesible desde el dispositivo del cliente."); return; }
@@ -683,7 +708,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
                   <p className="mt-1 text-[10px] text-[#68717b]">{receipt.points.toLocaleString("es-VE")} puntos quemados · {selectedCustomerRecord?.data.nombreCliente ?? "Cliente"}</p>
                   <p className="mt-3 break-all font-mono text-[9px] text-[#68717b]">Recibo: {receipt.address}</p>
                 </div>
-                <a className="mt-4 inline-block break-all text-[10px] font-semibold text-[#168354] underline" href={`https://explorer.solana.com/tx/${receipt.signature}?cluster=${cluster === "mainnet" ? "mainnet-beta" : cluster}`} target="_blank" rel="noopener noreferrer">Ver transacción en Solana Explorer ↗</a>
+                {receipt.signature && <a className="mt-4 inline-block break-all text-[10px] font-semibold text-[#168354] underline" href={`https://explorer.solana.com/tx/${receipt.signature}?cluster=${cluster === "mainnet" ? "mainnet-beta" : cluster}`} target="_blank" rel="noopener noreferrer">Ver transacción en Solana Explorer ↗</a>}
                 <p className="mt-4 text-[10px] text-[#68717b]">El proceso finalizó. Ya puedes cerrar esta ventana.</p>
                 <button type="button" onClick={() => setShowBlinkModal(false)} className="mt-5 rounded-lg bg-[#252a30] px-5 py-2.5 text-[10px] font-semibold text-white">Cerrar ventana</button>
               </div>
