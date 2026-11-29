@@ -4,9 +4,9 @@ import {
   getBase64Encoder,
   getTransactionDecoder,
 } from "@solana/kit";
-import { getServiceRedemptionSession } from "../../../../../lib/service-redemption-store";
-import { createAppClient } from "../../../../../lib/solana-client";
-import { validateRedemptionIntentOnChain } from "../../../../../lib/service-redemption-chain-validation";
+import { getServiceRedemptionSession } from "../../../../lib/service-redemption-store";
+import { createAppClient } from "../../../../lib/solana-client";
+import { validateRedemptionIntentOnChain } from "../../../../lib/service-redemption-chain-validation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,7 +34,7 @@ export async function OPTIONS() {
 }
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ token: string }> },
 ) {
   try {
@@ -48,17 +48,18 @@ export async function GET(
     // vehicle, service details, or the private redemption intent.
     return json({
       type: "action",
-      icon: new URL("/og-image.png", process.env.NEXT_PUBLIC_APP_URL ?? "https://example.invalid").toString(),
+      icon: new URL("/og-image.png", request.url).toString(),
       title: "Solicitud de canje · MotoLedger",
       description: "Solicitud temporal de fidelización MotoLedger. Conecta y verifica la wallet vinculada al cliente para consultar los detalles y continuar.",
       label: "Verificar wallet",
+      cluster: session.cluster,
       disabled: session.status !== "waiting_customer_signature" || !session.transaction,
       links: {
         actions: [
           {
             type: "transaction",
             label: "Autorizar canje de puntos",
-            href: new URL(`/api/actions/service-redemption/${token}`, process.env.NEXT_PUBLIC_APP_URL ?? "https://example.invalid").toString(),
+            href: (() => { const url = new URL(request.url); url.search = ""; return url.toString(); })(),
             parameters: [],
           },
         ],
