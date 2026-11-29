@@ -33,6 +33,7 @@ import { useAppClient } from "../../lib/client-provider";
 import { blinkNonceSeed, deriveBlinkNonceAddress } from "../../lib/blink-redemption-nonce";
 import { fetchLatestMotorcycleMileage } from "../../lib/moto-ledger/mileage";
 import { useCluster } from "../cluster-context";
+import { getDeclaredRpcUrl } from "../../lib/solana-client";
 import {
   deriveCanjeServicioPda,
   deriveCatalogoServiciosPda,
@@ -742,6 +743,7 @@ export function BlinkRedemptionManagement({ concesionario, nombreConcesionario }
           <h3 className="mt-2 text-[14px] font-bold text-[#252a30]">Oportunidades de fidelización</h3>
           <p className="mt-1 text-[10px] text-[#858d96]">{nombreConcesionario} · Clientes con puntos disponibles y motos registradas fuera de garantía. Comparte un enlace Blink para que el cliente elija del catálogo.</p>
           <p className="mt-1 text-[10px] font-semibold text-[#68717b]">Red activa: <span className="uppercase">{cluster}</span>{cluster !== declaredCluster ? ` (declarada por RPC: ${declaredCluster})` : " (detectada por RPC/blockchain)"}</p>
+          <p className="mt-0.5 text-[10px] text-[#858d96]">RPC: {getDeclaredRpcUrl().replace(/(api-key=)[^&]+/i, "$1REDACTED")}</p>
         </div>
         <button type="button" onClick={() => void loadChainData()} disabled={loading || busy} className="rounded-lg border border-[#e2e5e8] px-3 py-2 text-[10px] font-semibold text-[#424950] disabled:opacity-50">Actualizar blockchain</button>
       </div>
