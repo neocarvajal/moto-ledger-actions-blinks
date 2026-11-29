@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
-import { isRedemptionAddress, getServiceRedemptionSession, createServiceRedemptionChallenge } from "../../../../../../lib/service-redemption-store";
-import { createAppClient } from "../../../../../../lib/solana-client";
-import { validateRedemptionIntentOnChain } from "../../../../../../lib/service-redemption-chain-validation";
+import { isRedemptionAddress, getServiceRedemptionSession, createServiceRedemptionChallenge } from "../../../../../lib/service-redemption-store";
+import { createAppClient } from "../../../../../lib/solana-client";
+import { validateRedemptionIntentOnChain } from "../../../../../lib/service-redemption-chain-validation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
