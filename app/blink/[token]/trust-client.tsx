@@ -19,6 +19,7 @@ type TrustData = {
   customer: { name: string; idMasked: string; wallet: string };
   redemption: {
     service: string;
+    motorcycle: string;
     points: string;
     mileageKm: string;
     mint: string;
@@ -270,6 +271,7 @@ export function BlinkTrustClient({ token }: { token: string }) {
               </section>
               <section className="rounded-xl border border-[#e9ebee] bg-[#fafbfc] p-4">
                 <h2 className="text-[10px] font-bold tracking-wide text-[#68717b]">TU CATÁLOGO DE SERVICIOS</h2>
+                <p className="mt-2 text-xs font-semibold text-[#252a30]">Moto asociada: {trust.redemption.motorcycle}</p>
                 <p className="mt-2 text-xs font-bold text-[#168354]">Saldo disponible: {BigInt(trust.redemption.pointsBalance).toLocaleString("es-VE")} puntos</p>
                 <p className="mt-2 text-xs leading-relaxed text-[#68717b]">Elige el servicio que deseas canjear. Los puntos se descuentan únicamente cuando firmes y la transacción se confirme en Solana.</p>
                 <div className="mt-3 space-y-2">
