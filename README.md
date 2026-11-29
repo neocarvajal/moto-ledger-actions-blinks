@@ -24,18 +24,19 @@ La funcionalidad principal de este proyecto es transformar una solicitud de canj
 
 ### Cómo funciona
 
-1. **Solicitud desde MotoLedger:** el concesionario selecciona al cliente, el servicio y los puntos que se utilizarán. El sistema crea una sesión temporal de canje.
-2. **Enlace Blink:** el cliente abre el enlace compartido desde una wallet o plataforma compatible con Solana Actions.
-3. **Trust Layer:** se presenta una vista de confianza con información pública mínima. Los datos del cliente y del canje permanecen ocultos hasta verificar la wallet.
-4. **Verificación de wallet:** el cliente conecta la wallet vinculada a su registro y firma un mensaje de desafío. Esta firma demuestra el control de la wallet; no es una transacción ni autoriza el canje.
-5. **Contexto verificado:** el servidor valida la firma, consulta nuevamente la información on-chain y habilita la vista con el concesionario, el cliente (identificación enmascarada), el servicio y los puntos.
-6. **Autorización del canje:** la Blink solicita la transacción previamente autorizada por el concesionario. El cliente revisa la operación y firma desde su propia wallet.
-7. **Ejecución on-chain:** el programa MotoLedger valida las reglas y registra el canje en Solana. El resultado puede consultarse mediante el recibo on-chain.
+1. **Evaluación de oportunidades:** desde POSVENTA → Canjes con Blinks, el dashboard consulta clientes y motos del concesionario. Solo muestra oportunidades con wallet vinculada, puntos disponibles, catálogo activo y garantía no activa según fecha y kilometraje registrados.
+2. **Enlace compartible:** el concesionario selecciona la oportunidad y genera una URL temporal normal. No se genera un QR ni se fija un servicio específico.
+3. **Trust Layer:** el cliente abre el enlace. La vista pública no revela información privada hasta verificar la wallet vinculada.
+4. **Verificación de wallet:** el cliente conecta su wallet y firma un mensaje de desafío Ed25519. Esta firma solo demuestra control de la wallet; no es una transacción ni autoriza un canje.
+5. **Catálogo personalizado:** después de verificar, el cliente ve el concesionario, el saldo Token-2022 y los servicios activos del catálogo con su costo en puntos. Las opciones que exceden su saldo aparecen deshabilitadas.
+6. **Selección y preparación:** el cliente elige un servicio. El servidor revalida el catálogo y el saldo en Solana; el dashboard del concesionario prepara una transacción con su autorización.
+7. **Firma y ejecución:** el cliente revisa y firma desde su wallet. El concesionario envía la transacción, verifica la confirmación y el recibo on-chain.
 
 ### Qué aporta la Trust Layer
 
 - **Identidad verificable:** comprueba criptográficamente que el usuario controla la wallet asociada al cliente.
-- **Contexto antes de firmar:** muestra quién ofrece el beneficio y qué operación se está autorizando.
+- **Catálogo antes de firmar:** muestra quién ofrece el beneficio, el saldo del cliente y los servicios que puede canjear.
+- **Selección del cliente:** el concesionario comparte el catálogo, pero el cliente elige el servicio que necesita.
 - **Privacidad por defecto:** la vista pública no revela nombre, identificación, wallet, servicio, kilometraje ni detalles privados del canje.
 - **Verificación on-chain:** contrasta la intención con las cuentas del programa MotoLedger, en lugar de confiar únicamente en datos enviados por el navegador.
 - **Autorización separada:** verificar la wallet y firmar el canje son acciones distintas.
@@ -56,7 +57,7 @@ Con Blinks, la autorización del canje puede iniciarse de forma remota mediante 
 | Componente | Función |
 | --- | --- |
 | Next.js / React | Aplicación web, dashboard y experiencia Blink. |
-| Solana Actions API | Publica los metadatos de la Action y entrega la transacción de canje. |
+| Solana Actions API | Publica los metadatos de la Action y entrega la transacción de canje seleccionada por el cliente. |
 | Trust Layer | Verifica la wallet y habilita el contexto privado de la solicitud. |
 | Upstash Redis | Mantiene sesiones, desafíos y credenciales temporales con expiración. |
 | `@solana/kit` | Interacción RPC, decodificación y validación de transacciones Solana. |
@@ -96,7 +97,9 @@ assets/                                        # Capturas y recursos visuales
 - Después de verificar, el servidor vuelve a consultar las cuentas on-chain y valida la intención del canje.
 - La credencial temporal de acceso se consume al solicitar la transacción mediante el POST de la Action.
 - La transacción entregada al cliente debe conservar la autorización del concesionario y permanecer pendiente de la firma del cliente.
-- Las sesiones de canje tienen una duración máxima de cinco minutos.
+- Las sesiones de Blink tienen una duración máxima de cinco minutos.
+- El enlace público no contiene el token privado de control del concesionario. El dashboard utiliza una credencial de propietario separada para consultar el estado y cancelar la sesión.
+- El cliente solo puede seleccionar una opción por enlace; la selección y el saldo se revalidan antes de preparar la transacción.
 - El servidor no solicita ni almacena frases semilla ni claves privadas.
 
 **Consideración sobre enlaces:** el flujo actual utiliza un comprobante temporal en el parámetro `proof` de la URL de la Action. Debe tratarse como una credencial sensible: evitar compartirlo, registrarlo en analítica o exponerlo en capturas. Su acceso está limitado por expiración y consumo de un solo uso.
@@ -171,8 +174,12 @@ npm run ci              # Build, typecheck, lint, formato y tests
 
 Al validar una integración completa, comprobar:
 
+- El dashboard lista únicamente clientes con wallet vinculada, saldo positivo, catálogo activo y moto fuera de garantía según los límites registrados.
+- El enlace compartido abre `/blink/<token>` sin mostrar un QR.
 - La Action publica metadatos genéricos sin filtrar información privada.
 - Una wallet distinta de la vinculada al cliente no puede verificar la solicitud.
+- El catálogo y el saldo aparecen solo después de verificar la wallet.
+- El cliente puede seleccionar un servicio cuyo costo no supere su saldo; la API vuelve a comprobarlo en Solana.
 - El desafío expira y no puede utilizarse más de una vez.
 - La firma del desafío solo verifica la propiedad de la wallet y no ejecuta un canje.
 - Los datos privados aparecen únicamente después de verificar correctamente.
