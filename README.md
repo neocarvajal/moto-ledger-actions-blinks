@@ -132,7 +132,8 @@ sequenceDiagram
 ### Responsabilidad de cada parte
 
 - **GET:** describe la Action y publica metadatos genéricos. No devuelve datos personales ni el detalle privado del canje.
-- **Verificación de wallet:** emite un desafío de un solo uso y comprueba la firma del mensaje antes de liberar los datos privados.\n- **POST:** exige el acceso temporal emitido tras la verificación, vuelve a comprobar la elegibilidad y devuelve la transacción preparada sin la firma del cliente.
+- **Verificación de wallet:** emite un desafío de un solo uso y comprueba la firma del mensaje antes de liberar los datos privados.
+- **POST:** exige el acceso temporal emitido tras la verificación, vuelve a comprobar la elegibilidad y devuelve la transacción preparada sin la firma del cliente.
 - **Wallet:** presenta la transacción al cliente y aporta la firma. El cliente puede rechazarla.
 - **Programa Anchor:** vuelve a validar las condiciones críticas durante la ejecución. La validación del servidor no sustituye las restricciones on-chain.
 - **Dashboard:** consulta los recibos y permite al concesionario verificar el canje cuando el cliente acude al taller.
@@ -162,7 +163,8 @@ El repositorio parte de la aplicación MotoLedger y del flujo de canje por QR. L
 | --- | --- |
 | Endpoint Action GET | Implementado. Publica metadatos genéricos y no expone datos del cliente ni detalles privados del canje. |
 | Endpoint Action POST | Entrega la transacción preparada y parcialmente firmada por el owner. Exige el token temporal emitido tras la prueba de propiedad de wallet, comprueba la firma del concesionario y vuelve a validar la intención on-chain. |
-| Verificación privada de wallet | Desafío de un solo uso firmado sin transacción; el servidor verifica la firma y emite un acceso temporal para los datos protegidos. |\n| `actions.json` | Implementado en `/actions.json` para mapear las páginas de canje a la API Action. |
+| Verificación privada de wallet | Desafío de un solo uso firmado sin transacción; el servidor verifica la firma y emite un acceso temporal para los datos protegidos. |
+| `actions.json` | Implementado en `/actions.json` para mapear las páginas de canje a la API Action. |
 | Página Blink Trust Layer | Implementada en `/blink/[token]`. Presenta concesionario, cliente con identificación enmascarada, wallet, servicio, puntos y advertencia sobre el alcance del recibo. |
 | Preparación remota desde el dashboard | Pendiente. El owner debe poder autorizar la transacción antes de compartir el enlace, sin requerir que el cliente abra primero el QR. |
 | Callback y verificación del envío desde Blink | Pendiente. Debe registrar la firma enviada por la wallet y verificar la PDA del recibo para sincronizar el dashboard. |
