@@ -51,6 +51,7 @@ type SelectedSale = Sale & {
   };
 };
 type Service = { id: number; nombre: string; descripcion: string; puntos: bigint; activo: boolean };
+type Opportunity = { customerAddress: string; customerName: string; saleAddress: string; motoAddress: string; model: string; mileage: bigint; warrantyActive: boolean; wallet: string | null; balance: bigint };
 type RedemptionSession = { token: string; ownerToken: string; url: string; expiresAt: number; idCanje: string; status?: string };
 type Receipt = { signature: string; address: string; points: bigint };
 
@@ -74,6 +75,8 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [sales, setSales] = useState<Sale[]>([]);
   const [redemptions, setRedemptions] = useState<RedemptionRecord[]>([]);
+  const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
+  const [loadingOpportunities, setLoadingOpportunities] = useState(false);
   const [services, setServices] = useState<Service[]>([]);
   const [catalogReady, setCatalogReady] = useState(false);
   const [selectedCustomer, setSelectedCustomer] = useState("");
@@ -303,6 +306,59 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
     return () => window.clearTimeout(timer);
   }, [loadCustomerBalance]);
 
+  useEffect(() => {
+    let active = true;
+    if (!catalogReady || !mint || customers.length === 0 || sales.length === 0 || services.length === 0) {
+      setOpportunities([]);
+      return;
+    }
+    setLoadingOpportunities(true);
+    void (async () => {
+      const rows: Opportunity[] = [];
+      const nowSeconds = BigInt(Math.floor(Date.now() / 1000));
+      for (const sale of sales) {
+        const customer = customers.find((item) => item.address === sale.data.cliente);
+        if (!customer) continue;
+        try {
+          const [walletPda] = await deriveWalletClientePda(address(customer.address));
+          const walletAccount = await client.registro.accounts.walletCliente.fetch(walletPda);
+          if (walletAccount.data.cliente !== customer.address) continue;
+          const linkedWallet = walletAccount.data.wallet;
+          const [ata] = await deriveToken2022Ata(address(linkedWallet), address(mint));
+          const tokenInfo = await client.rpc.getAccountInfo(ata, { encoding: "base64" }).send();
+          let customerBalance = 0n;
+          if (tokenInfo.value) {
+            const tokenBalance = await client.rpc.getTokenAccountBalance(ata).send();
+            customerBalance = BigInt(tokenBalance.value.amount);
+          }
+          const moto = await client.registro.accounts.moto.fetch(address(sale.data.moto));
+          if (moto.data.concesionario !== concesionario || moto.data.garantia === undefined) continue;
+          const warranty = await client.registro.accounts.garantia.fetch(address(moto.data.garantia));
+          if (warranty.data.moto !== sale.data.moto || warranty.data.concesionario !== concesionario) continue;
+          const currentMileage = await fetchLatestMotorcycleMileage(client, address(sale.data.moto), address(concesionario));
+          const warrantyActive = warranty.data.estado === EstadoGarantia.Activa &&
+            nowSeconds <= warranty.data.fechaVencimiento &&
+            currentMileage <= warranty.data.kilometrajeMaximo;
+          rows.push({
+            customerAddress: customer.address,
+            customerName: customer.data.nombreCliente,
+            saleAddress: sale.address,
+            motoAddress: sale.data.moto,
+            model: `${moto.data.marca} ${moto.data.modelo}`,
+            mileage: currentMileage,
+            warrantyActive,
+            wallet: linkedWallet,
+            balance: customerBalance,
+          });
+        } catch (error) {
+          console.warn("Blink eligibility check failed:", sale.address, error);
+        }
+      }
+      if (active) setOpportunities(rows.filter((item) => item.balance > 0n && !item.warrantyActive && Boolean(item.wallet)));
+    })().finally(() => { if (active) setLoadingOpportunities(false); });
+    return () => { active = false; };
+  }, [client, catalogReady, mint, customers, sales, services, concesionario]);
+
   const prepareRedemptionTransaction = useCallback(async (token: string, idCanjeValue: string, serviceId: number) => {
     const serviceForCanje = services.find((item) => item.id === serviceId);
     if (!connectedSigner || !connectedAccountAddress || !selectedCustomerRecord ||
@@ -511,25 +567,37 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
       {!loading && !catalogReady && <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[10px] leading-relaxed text-amber-900">El programa Token-2022 existe, pero todavía no se ha inicializado el catálogo de servicios de este concesionario. Inicialízalo en la sección <strong>Catálogo de servicios</strong> y luego pulsa <strong>Actualizar blockchain</strong> aquí.</div>}
 
       {loading ? <p className="mt-4 text-xs text-[#68717b]">Consultando clientes, ventas y configuración en Solana…</p> : (
-        <div className="mt-4 grid gap-3 md:grid-cols-2">
-          <label className="text-[10px] font-semibold text-[#68717b]">Cliente registrado en el concesionario
-            <select value={selectedCustomer} onChange={(event) => { setSelectedCustomer(event.target.value); setSelectedSale(""); setSaleDetails(null); setMileage(""); setReceipt(null); }} className="mt-1 w-full rounded-lg border border-[#e2e5e8] bg-white p-3 text-xs text-[#252a30]">
-              <option value="">Selecciona un cliente</option>
-              {customers.filter((customer) => sales.some((sale) => sale.data.cliente === customer.address)).map((customer) => <option key={customer.address} value={customer.address}>{customer.data.nombreCliente} · C.I. {customer.data.cedulaCliente}</option>)}
-            </select>
-          </label>
-          <label className="text-[10px] font-semibold text-[#68717b]">Moto vendida (venta asociada)
-            <select value={selectedSale} onChange={(event) => { setSelectedSale(event.target.value); setSaleDetails(null); setMileage(""); }} disabled={!customerSales.length} className="mt-1 w-full rounded-lg border border-[#e2e5e8] bg-white p-3 text-xs text-[#252a30]">
-              <option value="">Selecciona una venta</option>
-              {customerSales.map((sale) => <option key={sale.address} value={sale.address}>Moto {shortAddress(sale.data.moto)} · {new Date(Number(sale.data.fechaVenta) * 1000).toLocaleDateString("es-VE")}</option>)}
-            </select>
-          </label>
-          <div className="rounded-lg border border-[#e9ebee] bg-[#fafbfc] p-3 text-[10px] text-[#68717b]"><strong className="block text-[#424950]">Catálogo disponible</strong>{services.length} servicios activos. El cliente elegirá el servicio desde el Blink después de verificar su wallet.</div>
-          <label className="text-[10px] font-semibold text-[#68717b]">Kilometraje actual
-            <input inputMode="numeric" value={mileage} onChange={(event) => setMileage(event.target.value.replace(/[^0-9]/g, ""))} placeholder="Ej. 12500" className="mt-1 w-full rounded-lg border border-[#e2e5e8] p-3 text-xs text-[#252a30]" />
-            <span className="mt-1 block text-[9px] font-normal text-[#858d96]">{activeSaleDetails ? "Se precarga el último kilometraje conocido. No puedes introducir un valor inferior." : "Selecciona una venta para consultar el kilometraje de la moto."}</span>
-          </label>
-        </div>
+        <section className="mt-4 rounded-xl border border-[#e9ebee] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="text-xs font-bold text-[#252a30]">Clientes y motos elegibles</h4>
+              <p className="mt-1 text-[10px] text-[#858d96]">Solo aparecen clientes con wallet vinculada, puntos disponibles y motos fuera de garantía.</p>
+            </div>
+            <span className="rounded-full bg-[#f3fbf6] px-3 py-1 text-[10px] font-bold text-[#168354]">{opportunities.length} elegibles</span>
+          </div>
+          {loadingOpportunities ? <p className="mt-3 text-[10px] text-[#68717b]">Evaluando wallets, saldos, kilometraje y garantías en Solana…</p> :
+            opportunities.length === 0 ? <p className="mt-3 rounded-lg bg-[#fafbfc] p-3 text-[10px] text-[#68717b]">No hay oportunidades disponibles. Comprueba que los clientes tengan wallet vinculada y puntos, que las motos estén fuera de garantía y que exista un catálogo activo.</p> :
+            <div className="mt-3 space-y-2">
+              {opportunities.map((item) => (
+                <div key={item.saleAddress} className={`rounded-lg border p-3 ${selectedSale === item.saleAddress ? "border-[#e60012] bg-[#fffafa]" : "border-[#e9ebee]"}`}>
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#252a30]">{item.customerName}</p>
+                      <p className="mt-1 text-[10px] text-[#68717b]">{item.model} · {shortAddress(item.motoAddress)}</p>
+                      <p className="mt-1 text-[10px] text-[#68717b]">{item.mileage.toLocaleString("es-VE")} km · Garantía no activa</p>
+                      <p className="mt-1 text-[10px] font-bold text-[#168354]">{item.balance.toLocaleString("es-VE")} puntos disponibles</p>
+                    </div>
+                    <button type="button" onClick={() => { setSelectedCustomer(item.customerAddress); setSelectedSale(item.saleAddress); setMileage(item.mileage.toString()); setSaleDetails(null); setReceipt(null); }} className="shrink-0 rounded-lg border border-[#e2e5e8] px-3 py-2 text-[10px] font-bold text-[#424950] hover:border-[#e60012]">{selectedSale === item.saleAddress ? "Seleccionada" : "Seleccionar"}</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          }
+        </section>
+        {selectedSaleRecord && <label className="mt-3 block text-[10px] font-semibold text-[#68717b]">Kilometraje al generar el enlace
+          <input inputMode="numeric" value={mileage} onChange={(event) => setMileage(event.target.value.replace(/[^0-9]/g, ""))} placeholder="Ej. 12500" className="mt-1 w-full rounded-lg border border-[#e2e5e8] p-3 text-xs text-[#252a30]" />
+          <span className="mt-1 block text-[9px] font-normal text-[#858d96]">Se utiliza la última lectura registrada; puedes actualizarla si acabas de recibir la moto. No se admite un valor inferior.</span>
+        </label>}
       )}
 
       {selectedCustomerRecord && <div className="mt-4 rounded-lg bg-[#f7f8fa] p-3 text-xs">
