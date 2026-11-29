@@ -13,6 +13,8 @@ type Session = {
   owner: string;
   concesionario: string;
   cliente: string;
+  venta: string;
+  moto: string;
   clienteNombre: string;
   clienteCedula: string;
   walletAddress: string;
