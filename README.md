@@ -178,7 +178,7 @@ npm run ci              # Build, typecheck, lint, formato y tests
 
 Al validar una integración completa, comprobar:
 
-- El dashboard lista únicamente clientes con wallet vinculada, saldo positivo, catálogo activo y moto fuera de garantía según los límites registrados.
+- El dashboard lista únicamente clientes con wallet vinculada, saldo positivo, al menos un servicio asequible en el catálogo y moto fuera de garantía según los límites registrados.
 - El enlace compartido abre `/blink/<token>` sin mostrar un QR.
 - La Action publica metadatos genéricos sin filtrar información privada.
 - Una wallet distinta de la vinculada al cliente no puede verificar la solicitud.
@@ -190,11 +190,13 @@ Al validar una integración completa, comprobar:
 - Una credencial expirada o consumida no permite solicitar nuevamente la transacción.
 - La transacción entregada conserva la firma del concesionario y requiere la firma del cliente.
 - El programa valida el canje y registra el resultado en la red esperada.
-- El recibo on-chain corresponde al cliente, concesionario, mint y servicio correctos.
+- El recibo on-chain corresponde al cliente, concesionario, venta, moto, mint, servicio y puntos correctos.
+- El dashboard detecta el recibo transmitido por la wallet y cierra la sesión sin volver a enviar la transacción.
+- Una sesión ya entregada a la wallet no puede cancelarse desde el dashboard.
 
 ## Estado de validación
 
-En el último ciclo de cambios de la Trust Layer, se ejecutaron `npm run lint` y `npm run build`; ambos fueron reportados **sin errores**. Esto confirma lint y compilación en ese momento, pero no sustituye las pruebas end-to-end de conexión de wallet, firma, Action y confirmación on-chain.
+En un ciclo anterior de la Trust Layer, `npm run lint` y `npm run build` fueron reportados **sin errores**. La nueva experiencia de catálogo, selección de servicio y seguimiento del recibo Blink debe validarse con `npm run ci` y pruebas end-to-end; esta iteración todavía no tiene una ejecución local confirmada de esos comandos.
 
 ## Referencias
 
