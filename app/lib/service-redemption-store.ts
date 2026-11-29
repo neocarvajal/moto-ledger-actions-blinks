@@ -10,6 +10,7 @@ export type ServiceRedemptionSession = {
   clienteCedula: string;
   walletAddress: string;
   mint: string;
+  catalogServices: { id: number; nombre: string; descripcion: string; puntos: string }[];
   servicioId: number;
   servicioNombre: string;
   puntos: string;
@@ -80,6 +81,9 @@ export async function createServiceRedemptionSession(
   token: string,
   input: Omit<ServiceRedemptionSession, "lastValidBlockHeight" | "transaction" | "signedTransaction" | "status" | "createdAt" | "expiresAt">
 ) {
+  if (!Array.isArray(input.catalogServices) || input.catalogServices.length === 0 || input.catalogServices.length > 255 || input.catalogServices.some((item) => !Number.isInteger(item.id) || item.id < 0 || item.id > 255 || !item.nombre || item.nombre.length > 100 || !/^\d+$/.test(item.puntos) || BigInt(item.puntos) <= 0n)) {
+    throw new Error("El catálogo de servicios no es válido.");
+  }
   if (!Number.isInteger(input.servicioId) || input.servicioId < 0 || input.servicioId > 255) {
     throw new Error("El servicio seleccionado no es válido.");
   }
@@ -197,11 +201,14 @@ export async function updateServiceRedemptionSession(
   const next = update(current);
   const immutableFields: (keyof ServiceRedemptionSession)[] = [
     "owner", "concesionario", "cliente", "clienteNombre", "clienteCedula",
-    "walletAddress", "mint", "servicioId", "servicioNombre", "puntos",
-    "kilometrajeActual", "idCanje", "cluster", "createdAt", "expiresAt",
+    "walletAddress", "mint", "catalogServices", "kilometrajeActual", "idCanje", "cluster", "createdAt", "expiresAt",
   ];
   if (immutableFields.some((field) => next[field] !== current[field])) {
     throw new Error("No se puede modificar la intención original del canje.");
+  }
+  const serviceChanged = next.servicioId !== current.servicioId || next.servicioNombre !== current.servicioNombre || next.puntos !== current.puntos;
+  if (serviceChanged && (current.status !== "waiting_customer_ready" || next.status !== "ready_to_prepare")) {
+    throw new Error("El servicio solo puede seleccionarse una vez y antes de preparar la transacción.");
   }
 
   const allowedTransitions: Record<ServiceRedemptionSession["status"], ServiceRedemptionSession["status"][]> = {
