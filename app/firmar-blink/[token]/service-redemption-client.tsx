@@ -28,7 +28,7 @@ type Session = {
   cluster: "devnet" | "testnet" | "mainnet" | "localnet";
   transaction: string | null;
   signedTransaction: string | null;
-  status: "waiting_customer_ready" | "ready_to_prepare" | "waiting_customer_signature" | "signed" | "completed" | "cancelled";
+  status: "waiting_customer_ready" | "ready_to_prepare" | "waiting_customer_selection" | "waiting_customer_signature" | "signed" | "completed" | "cancelled";
   expiresAt: number;
   walletRequired?: boolean;
 };
@@ -389,7 +389,7 @@ export function BlinkRedemptionClient({ token }: { token: string }) {
         ) : connected.account.address !== session.walletAddress ? (
           <p className="mt-5 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Conecta la wallet vinculada a este cliente: {shortAddress(session.walletAddress)}.</p>
         ) : !canSign ? (
-          <p className="mt-5 rounded-lg bg-[#f7f8fa] p-3 text-xs text-[#68717b]">Wallet conectada. El concesionario todavía está autorizando el canje en Solana; actualiza esta página en unos instantes.</p>
+          <p className="mt-5 rounded-lg bg-[#f7f8fa] p-3 text-xs text-[#68717b]">{session.status === "waiting_customer_selection" ? "Elige el servicio en la página anterior y vuelve aquí para firmar." : "Wallet conectada. El concesionario todavía está autorizando el canje en Solana; actualiza esta página en unos instantes."}</p>
         ) : (
           <button type="button" disabled={signing} onClick={() => void sign()} className="mt-5 w-full rounded-xl bg-[#e60012] px-4 py-3 text-xs font-bold text-white hover:bg-[#c90010] disabled:opacity-50">{signing ? "Esperando firma…" : `Autorizar quema de ${BigInt(session.puntos).toLocaleString("es-VE")} puntos`}</button>
         )}

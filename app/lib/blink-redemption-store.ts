@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { deriveBlinkNonceAddress } from "./blink-redemption-nonce";
 
 export type RedemptionCluster = "devnet" | "testnet" | "mainnet" | "localnet";
 
@@ -22,9 +23,13 @@ export type ServiceRedemptionSession = {
   nonceAddress: string;
   lastValidBlockHeight: string;
   cluster: RedemptionCluster;
+  /** Transacciones ya firmadas por el owner, indexadas por serviceId. */
+  preauthorizedTransactions: Record<string, string>;
+  /** Nonce durable usado por cada transacción preautorizada. */
+  preauthorizedNonces: Record<string, string>;
   transaction: string | null;
   signedTransaction: string | null;
-  status: "waiting_customer_ready" | "ready_to_prepare" | "waiting_customer_signature" | "signed" | "completed" | "cancelled";
+  status: "waiting_customer_ready" | "ready_to_prepare" | "waiting_customer_selection" | "waiting_customer_signature" | "signed" | "completed" | "cancelled";
   createdAt: number;
   expiresAt: number;
 };
@@ -92,7 +97,7 @@ export function hashServiceRedemptionOwnerToken(token: string) {
 
 export async function createServiceRedemptionSession(
   token: string,
-  input: Omit<ServiceRedemptionSession, "lastValidBlockHeight" | "transaction" | "signedTransaction" | "status" | "createdAt" | "expiresAt">
+  input: Omit<ServiceRedemptionSession, "preauthorizedTransactions" | "preauthorizedNonces" | "lastValidBlockHeight" | "transaction" | "signedTransaction" | "status" | "createdAt" | "expiresAt">
 ) {
   if (!Array.isArray(input.catalogServices) || input.catalogServices.length === 0 || input.catalogServices.length > 255 || input.catalogServices.some((item) => !Number.isInteger(item.id) || item.id < 0 || item.id > 255 || !item.nombre || item.nombre.length > 100 || !/^\d+$/.test(item.puntos) || BigInt(item.puntos) <= 0n)) {
     throw new Error("El catálogo de servicios no es válido.");
@@ -120,6 +125,8 @@ export async function createServiceRedemptionSession(
   const now = Date.now();
   const session: ServiceRedemptionSession = {
     ...input,
+    preauthorizedTransactions: {},
+    preauthorizedNonces: {},
     lastValidBlockHeight: "0",
     transaction: null,
     signedTransaction: null,
@@ -219,6 +226,97 @@ export async function claimServiceRedemptionValue(token: string, field: "transac
   return result === "OK";
 }
 
+export type BlinkAuthorization = {
+  serviceId: number;
+  transaction: string;
+  nonceAddress: string;
+};
+
+/** Guarda una transacción firmada por el owner por cada servicio preautorizado. */
+export async function storeBlinkPreauthorizations(token: string, authorizations: BlinkAuthorization[]) {
+  const session = await getServiceRedemptionSession(token);
+  if (!session) return null;
+  if (!["waiting_customer_ready", "ready_to_prepare"].includes(session.status)) {
+    throw new Error("El enlace ya no acepta autorizaciones del concesionario.");
+  }
+  if (authorizations.length === 0 || authorizations.length > 255) {
+    throw new Error("La cantidad de servicios autorizados no es válida.");
+  }
+  const ids = authorizations.map((item) => item.serviceId);
+  if (new Set(ids).size !== ids.length) {
+    throw new Error("Hay servicios autorizados duplicados.");
+  }
+
+  const transactions: Record<string, string> = {};
+  const nonces: Record<string, string> = {};
+  for (const item of authorizations) {
+    if (!Number.isInteger(item.serviceId) || item.serviceId < 0 || item.serviceId > 255 ||
+        !session.catalogServices.some((service) => service.id === item.serviceId)) {
+      throw new Error("Uno de los servicios autorizados no pertenece al catálogo del enlace.");
+    }
+    if (typeof item.transaction !== "string" || item.transaction.length < 100 ||
+        item.transaction.length > 20_000 || !/^[A-Za-z0-9+/]+=*$/.test(item.transaction)) {
+      throw new Error("Una de las transacciones autorizadas no es válida.");
+    }
+    if (!isRedemptionAddress(item.nonceAddress)) {
+      throw new Error("Una de las direcciones de nonce no es válida.");
+    }
+    const expectedNonce = await deriveBlinkNonceAddress(session.owner, token, item.serviceId);
+    if (expectedNonce !== item.nonceAddress) {
+      throw new Error("El nonce durable no corresponde a este enlace y servicio.");
+    }
+    transactions[String(item.serviceId)] = item.transaction;
+    nonces[String(item.serviceId)] = item.nonceAddress;
+  }
+
+  const next: ServiceRedemptionSession = {
+    ...session,
+    preauthorizedTransactions: transactions,
+    preauthorizedNonces: nonces,
+    transaction: null,
+    signedTransaction: null,
+    status: "waiting_customer_selection",
+  };
+  const remainingSeconds = Math.max(1, Math.ceil((next.expiresAt - Date.now()) / 1000));
+  await redisCommand("SET", redisKey(token), JSON.stringify(next), "EX", remainingSeconds);
+  return next;
+}
+
+/** El cliente elige uno de los servicios que el owner preautorizó al crear el enlace. */
+export async function selectBlinkService(token: string, serviceId: number) {
+  const session = await getServiceRedemptionSession(token);
+  if (!session || session.status !== "waiting_customer_selection") {
+    throw new Error("Este enlace ya no permite elegir servicio.");
+  }
+  if (session.transaction) throw new Error("Ya se eligió un servicio para este enlace.");
+  if (!Number.isInteger(serviceId) || serviceId < 0 || serviceId > 255) {
+    throw new Error("El servicio seleccionado no es válido.");
+  }
+  const key = String(serviceId);
+  const transaction = session.preauthorizedTransactions[key];
+  const nonceAddress = session.preauthorizedNonces[key];
+  const service = session.catalogServices.find((item) => item.id === serviceId);
+  if (!transaction || !nonceAddress || !service) {
+    throw new Error("El servicio elegido no tiene una autorización válida del concesionario.");
+  }
+  if (!(await claimServiceRedemptionValue(token, "selection", key))) {
+    throw new Error("Ya se eligió un servicio para este enlace.");
+  }
+
+  const next: ServiceRedemptionSession = {
+    ...session,
+    servicioId: service.id,
+    servicioNombre: service.nombre,
+    puntos: service.puntos,
+    nonceAddress,
+    transaction,
+    status: "waiting_customer_signature",
+  };
+  const remainingSeconds = Math.max(1, Math.ceil((next.expiresAt - Date.now()) / 1000));
+  await redisCommand("SET", redisKey(token), JSON.stringify(next), "EX", remainingSeconds);
+  return next;
+}
+
 export async function updateServiceRedemptionSession(
   token: string,
   update: (session: ServiceRedemptionSession) => ServiceRedemptionSession
@@ -229,14 +327,15 @@ export async function updateServiceRedemptionSession(
   const next = update(current);
   const immutableFields: (keyof ServiceRedemptionSession)[] = [
     "owner", "ownerAccessTokenHash", "concesionario", "cliente", "venta", "moto", "clienteNombre", "clienteCedula",
-    "walletAddress", "mint", "catalogServices", "servicioId", "servicioNombre", "puntos", "kilometrajeActual", "idCanje", "nonceAddress", "cluster", "createdAt", "expiresAt",
+    "walletAddress", "mint", "catalogServices", "servicioId", "servicioNombre", "puntos", "kilometrajeActual", "idCanje", "nonceAddress", "preauthorizedTransactions", "preauthorizedNonces", "cluster", "createdAt", "expiresAt",
   ];
   if (immutableFields.some((field) => next[field] !== current[field])) {
     throw new Error("No se puede modificar la intención original del canje.");
   }
   const allowedTransitions: Record<ServiceRedemptionSession["status"], ServiceRedemptionSession["status"][]> = {
-    waiting_customer_ready: ["ready_to_prepare", "waiting_customer_signature", "cancelled"],
-    ready_to_prepare: ["waiting_customer_signature", "cancelled"],
+    waiting_customer_ready: ["ready_to_prepare", "waiting_customer_selection", "cancelled"],
+    ready_to_prepare: ["waiting_customer_selection", "cancelled"],
+    waiting_customer_selection: ["waiting_customer_signature", "cancelled"],
     waiting_customer_signature: ["signed", "completed"],
     signed: ["completed", "cancelled"],
     completed: [],
@@ -245,7 +344,7 @@ export async function updateServiceRedemptionSession(
   if (next.status !== current.status && !allowedTransitions[current.status].includes(next.status)) {
     throw new Error("Transición de estado de canje no permitida.");
   }
-  if (!["waiting_customer_ready", "ready_to_prepare"].includes(current.status) && next.transaction !== current.transaction) {
+  if (!["waiting_customer_ready", "ready_to_prepare", "waiting_customer_selection"].includes(current.status) && next.transaction !== current.transaction) {
     throw new Error("La transacción autorizada no puede sustituirse.");
   }
   if (current.status !== "waiting_customer_signature" && next.signedTransaction !== current.signedTransaction) {

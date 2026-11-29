@@ -1,14 +1,10 @@
 import { NextResponse } from "next/server";
-import {
-  address,
-  assertIsTransactionWithDurableNonceLifetime,
-  getBase64Encoder,
-  getTransactionDecoder,
-} from "@solana/kit";
+import { address } from "@solana/kit";
 import { getServiceRedemptionSession, consumeServiceRedemptionAccessToken } from "../../../../lib/blink-redemption-store";
 import { createAppClient } from "../../../../lib/solana-client";
 import { validateRedemptionIntentOnChain } from "../../../../lib/blink-redemption-chain-validation";
 import { deriveToken2022Ata } from "../../../../lib/moto-ledger/pdas";
+import { decodeDurableNonceTransaction } from "../../../../lib/blink-redemption-transaction";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -120,11 +116,8 @@ export async function POST(
       return json({ error: "El saldo de puntos cambió y ya no alcanza para este servicio." }, 409);
     }
 
-    const transaction = getTransactionDecoder().decode(
-      getBase64Encoder().encode(session.transaction),
-    );
-    assertIsTransactionWithDurableNonceLifetime(transaction);
-    if (transaction.lifetimeConstraint.nonceAccountAddress !== session.nonceAddress) {
+    const { transaction, nonceAccountAddress } = await decodeDurableNonceTransaction(session.transaction);
+    if (nonceAccountAddress !== session.nonceAddress) {
       return json({ error: "La transacción no usa el nonce durable autorizado para este enlace." }, 409);
     }
     if (

@@ -50,7 +50,7 @@ export async function POST(request: Request, context: { params: Promise<{ token:
     }
 
     const session = await getServiceRedemptionSession(token);
-    const verifiableStatuses = new Set<string>(["waiting_customer_ready", "ready_to_prepare", "waiting_customer_signature"]);
+    const verifiableStatuses = new Set<string>(["waiting_customer_ready", "ready_to_prepare", "waiting_customer_selection", "waiting_customer_signature"]);
     if (!session || !verifiableStatuses.has(session.status)) {
       return json({ error: "La solicitud no está disponible para verificación." }, 409);
     }
@@ -111,8 +111,9 @@ export async function POST(request: Request, context: { params: Promise<{ token:
           motorcycle: `${motorcycle.data.marca} ${motorcycle.data.modelo}`,
           points: session.puntos,
           services,
+          availableServiceIds: Object.keys(session.preauthorizedTransactions).map(Number),
           pointsBalance,
-          selectedServiceId: session.status === "waiting_customer_ready" ? null : session.servicioId,
+          selectedServiceId: session.transaction ? session.servicioId : null,
           mileageKm: session.kilometrajeActual,
           mint: session.mint,
           cluster: session.cluster,
