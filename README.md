@@ -18,13 +18,13 @@ La integración incorpora los endpoints de Actions, el mecanismo de descubrimien
 
 ---
 
-## 1. Objetivo de la entrega del bootcamp
+## 1. Alcance del proyecto
 
 Construir una integración funcional de **Solana Actions y Blinks** conectada con el programa real de MotoLedger.
 
 La demostración principal será un cliente que reclama un servicio con puntos Token-2022 sin tener que estar físicamente en el concesionario. Antes de firmar, la página presenta una capa de confianza con los datos del concesionario, la identidad del cliente asociada a la wallet y el detalle exacto del canje.
 
-La integración debe demostrar los conceptos del taller:
+La integración articula los siguientes componentes de Solana Actions y Blinks:
 
 | Concepto | Cómo se aplica en MotoLedger |
 | --- | --- |
@@ -238,7 +238,7 @@ npm run test:devnet
 
 Esta última prueba requiere que la configuración y las cuentas de Devnet correspondan al escenario de integración. No equivale a una prueba unitaria simulada.
 
-## 8. Evidencias que debe incluir la entrega
+## 8. Evidencias de funcionamiento
 
 La documentación y las capturas deben distinguir entre una prueba local y una operación realmente ejecutada en Solana Devnet.
 
