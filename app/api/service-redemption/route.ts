@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import {
   createServiceRedemptionSession,
   createServiceRedemptionToken,
+  createServiceRedemptionOwnerToken,
+  hashServiceRedemptionOwnerToken,
   isRedemptionAddress,
   type RedemptionCluster,
 } from "../../lib/service-redemption-store";
@@ -40,8 +42,10 @@ export async function POST(request: Request) {
     }
 
     const token = createServiceRedemptionToken();
+    const ownerToken = createServiceRedemptionOwnerToken();
     const session = await createServiceRedemptionSession(token, {
       owner: body.owner,
+      ownerAccessTokenHash: hashServiceRedemptionOwnerToken(ownerToken),
       concesionario: body.concesionario,
       cliente: body.cliente,
       clienteNombre: body.clienteNombre.trim(),
@@ -57,7 +61,7 @@ export async function POST(request: Request) {
       cluster: body.cluster as RedemptionCluster,
     });
 
-    return NextResponse.json({ token, expiresAt: session.expiresAt, status: session.status }, {
+    return NextResponse.json({ token, ownerToken, expiresAt: session.expiresAt, status: session.status }, {
       headers: { "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0", Pragma: "no-cache" },
     });
   } catch (error) {
