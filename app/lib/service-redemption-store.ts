@@ -7,6 +7,8 @@ export type ServiceRedemptionSession = {
   ownerAccessTokenHash: string;
   concesionario: string;
   cliente: string;
+  venta: string;
+  moto: string;
   clienteNombre: string;
   clienteCedula: string;
   walletAddress: string;
@@ -109,7 +111,7 @@ export async function createServiceRedemptionSession(
   if (!/^\d+$/.test(input.kilometrajeActual) || !/^\d+$/.test(input.idCanje)) {
     throw new Error("Los datos del canje no son válidos.");
   }
-  for (const value of [input.owner, input.concesionario, input.cliente, input.walletAddress, input.mint]) {
+  for (const value of [input.owner, input.concesionario, input.cliente, input.venta, input.moto, input.walletAddress, input.mint]) {
     if (!isRedemptionAddress(value)) throw new Error("La solicitud contiene una dirección inválida.");
   }
 
@@ -224,7 +226,7 @@ export async function updateServiceRedemptionSession(
   if (!current) return null;
   const next = update(current);
   const immutableFields: (keyof ServiceRedemptionSession)[] = [
-    "owner", "ownerAccessTokenHash", "concesionario", "cliente", "clienteNombre", "clienteCedula",
+    "owner", "ownerAccessTokenHash", "concesionario", "cliente", "venta", "moto", "clienteNombre", "clienteCedula",
     "walletAddress", "mint", "catalogServices", "kilometrajeActual", "idCanje", "cluster", "createdAt", "expiresAt",
   ];
   if (immutableFields.some((field) => next[field] !== current[field])) {
