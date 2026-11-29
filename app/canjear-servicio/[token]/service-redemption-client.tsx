@@ -50,6 +50,7 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [verifyingWallet, setVerifyingWallet] = useState(false);
   const readyRequestedRef = useRef<string | null>(null);
+  const verificationRef = useRef<string | null>(null);
   const sessionStatus = session?.status;
   const sessionExpiresAt = session?.expiresAt;
   const sessionWalletAddress = session?.walletAddress;
