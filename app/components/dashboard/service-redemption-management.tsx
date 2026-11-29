@@ -751,7 +751,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
                     La transacción se prepara únicamente después de que el cliente selecciona un servicio y verifica su wallet. Así, el blockhash comienza a contar justo antes de solicitar la firma.
                   </div>
                   {receipt && <button type="button" onClick={() => setShowBlinkModal(false)} className="mt-4 rounded-lg bg-[#252a30] px-4 py-2.5 text-[10px] font-semibold text-white">Cerrar ventana</button>}
-                  {!receipt && <button type="button" onClick={() => setShowCancelConfirm(true)} disabled={session.status === "signed"} className="mt-4 inline-flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-[10px] font-bold text-red-700 shadow-sm transition hover:border-red-300 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50">Cancelar proceso y cerrar</button>}
+                  {!receipt && <button type="button" onClick={() => setShowCancelConfirm(true)} disabled={session.status === "waiting_customer_signature" || session.status === "signed"} className="mt-4 inline-flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-[10px] font-bold text-red-700 shadow-sm transition hover:border-red-300 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50">Cancelar proceso y cerrar</button>}
                 </div>
               </div>
             )}
@@ -764,7 +764,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
                   <h3 id="cancel-service-redemption-title" className="mt-1 text-[16px] font-bold text-[#252a30]">¿Cancelar el canje?</h3>
                 </div>
                 <div className="space-y-3 p-5">
-                  <p className="text-[11px] leading-relaxed text-[#535c66]">Se cerrará esta solicitud y el enlace dejará de estar disponible. No se quemarán puntos si el cliente todavía no ha firmado.</p>
+                  <p className="text-[11px] leading-relaxed text-[#535c66]">Se cerrará esta solicitud y el enlace dejará de estar disponible. Una vez entregada la transacción a la wallet del cliente, ya no puede cancelarse desde el dashboard.</p>
                   <div className="flex justify-end gap-2">
                     <button type="button" onClick={() => setShowCancelConfirm(false)} className="rounded-lg border border-[#e2e5e8] px-4 py-2.5 text-[10px] font-semibold text-[#424950]">Volver</button>
                     <button type="button" onClick={() => { void (async () => {
