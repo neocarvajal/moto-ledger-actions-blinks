@@ -62,7 +62,13 @@ export async function POST(request: Request, context: { params: Promise<{ token:
     if (!claimed) return NextResponse.json({ error: "Ya se seleccionó un servicio para este enlace." }, { status: 409 });
     const updated = await updateServiceRedemptionSession(token, (currentSession) => {
       if (currentSession.status !== "waiting_customer_ready") throw new Error("La solicitud ya fue utilizada.");
-      return candidate;
+      return {
+        ...currentSession,
+        servicioId: selected.id,
+        servicioNombre: selected.nombre,
+        puntos: selected.puntos,
+        status: "ready_to_prepare",
+      };
     });
     if (!updated) return NextResponse.json({ error: "La solicitud expiró." }, { status: 404 });
 
