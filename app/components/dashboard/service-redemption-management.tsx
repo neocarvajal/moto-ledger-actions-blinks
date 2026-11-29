@@ -781,7 +781,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
                     <button type="button" onClick={() => { void (async () => {
                       try {
                         if (session) {
-                          const response = await fetch(`/api/service-redemption/${session.token}`, { method: "DELETE", cache: "no-store" });
+                          const response = await fetch(`/api/service-redemption/${session.token}`, { method: "DELETE", cache: "no-store", headers: { "x-owner-verification": session.ownerToken } });
                           const payload = await response.json() as { error?: string };
                           if (!response.ok) throw new Error(payload.error ?? "No se pudo cancelar el enlace.");
                         }
