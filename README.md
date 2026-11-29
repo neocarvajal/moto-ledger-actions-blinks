@@ -4,7 +4,7 @@
 
 El proyecto toma el flujo de canje Token-2022 de MotoLedger y lo lleva a una experiencia compartible mediante **Solana Actions y Blinks**. La prioridad no es mostrar un botón aislado: es ofrecer una operación verificable con información suficiente para que el cliente sepa qué concesionario, qué cuenta y qué beneficio está autorizando.
 
-> **Estado del proyecto:** la base de MotoLedger y el flujo de canje mediante QR ya están en el repositorio. La API pública de Solana Actions, el descubrimiento **actions.json** y la experiencia Blink Trust Layer son el trabajo de integración de este proyecto. No se presentan como funcionalidades terminadas hasta que estén implementadas y probadas.
+> **Estado del proyecto:** ya existe una primera base de integración: endpoint Action GET/POST, descubrimiento `actions.json` y página Trust Layer. La Action reutiliza una sesión de canje existente y solo entrega la transacción parcialmente firmada por el concesionario cuando la wallet coincide y las cuentas vuelven a validarse en Solana. La activación remota completa —preparación de la transacción desde el dashboard sin depender del primer acceso QR y callback/verificación del envío desde la wallet— sigue pendiente de completar y probar.
 
 <p align="center">
   <img src="assets/moto-ledger-dashboard.png" alt="Dashboard de MotoLedger" width="100%">
@@ -124,7 +124,7 @@ El endpoint no debe recibir ni almacenar frases semilla o claves privadas.
 
 ## 5. Estado actual del repositorio
 
-El repositorio parte de la aplicación MotoLedger y de un flujo de canje por QR que ya existe. La integración Actions/Blinks se construirá sobre esa base, evitando duplicar la lógica de negocio del programa.
+El repositorio parte de la aplicación MotoLedger y del flujo de canje por QR. La primera capa de Actions/Blinks ya está añadida sobre esa base. Todavía no debe considerarse un flujo remoto completo: la preparación inicial de la transacción depende del estado de la sesión que hoy inicia el flujo QR.
 
 ### Componentes existentes
 
@@ -139,16 +139,17 @@ El repositorio parte de la aplicación MotoLedger y de un flujo de canje por QR 
 | Verificación del recibo | La página consulta la PDA del recibo de canje para comprobar que coincide con la solicitud. |
 | Cliente Codama | app/lib/moto-ledger/ contiene los clientes y tipos generados para interactuar con el programa. |
 
-### Integración Actions/Blinks por desarrollar
+### Integración Actions/Blinks
 
-| Componente | Resultado esperado |
+| Componente | Estado |
 | --- | --- |
-| Endpoint Action GET | Metadatos de la acción y contexto para presentar el beneficio. |
-| Endpoint Action POST | Revalidación de la wallet y construcción de la transacción sin firma. |
-| actions.json | Reglas de descubrimiento para la página Blink. |
-| Página Blink Trust Layer | Vista independiente del dashboard con identidad, servicio, puntos y advertencias antes de firmar. |
-| Verificación de la operación | Enlace a Explorer y consulta del recibo on-chain tras la ejecución. |
-| Módulo de canjes | Consulta administrativa para encontrar y validar canjes realizados desde el Blink. |
+| Endpoint Action GET | Implementado. Publica metadatos y contexto de confianza sin exponer la identificación completa del cliente. Revalida las cuentas principales contra Solana. |
+| Endpoint Action POST | Implementado como entrega de la transacción ya preparada y parcialmente firmada por el owner. Comprueba la wallet solicitante, la firma del concesionario y vuelve a validar la intención on-chain. No construye todavía una transacción nueva para un canje remoto. |
+| `actions.json` | Implementado en `/actions.json` para mapear las páginas de canje a la API Action. |
+| Página Blink Trust Layer | Implementada en `/blink/[token]`. Presenta concesionario, cliente con identificación enmascarada, wallet, servicio, puntos y advertencia sobre el alcance del recibo. |
+| Preparación remota desde el dashboard | Pendiente. El owner debe poder autorizar la transacción antes de compartir el enlace, sin requerir que el cliente abra primero el QR. |
+| Callback y verificación del envío desde Blink | Pendiente. Debe registrar la firma enviada por la wallet y verificar la PDA del recibo para sincronizar el dashboard. |
+| Módulo de canjes | El historial existente consulta recibos on-chain; falta integrar explícitamente el origen Blink y su seguimiento. |
 
 ## 6. Validaciones de seguridad
 
