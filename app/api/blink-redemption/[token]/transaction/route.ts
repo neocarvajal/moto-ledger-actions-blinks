@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { address, getBase64Encoder, getTransactionDecoder } from "@solana/kit";
+import { address, assertIsTransactionWithDurableNonceLifetime, getBase64Encoder, getTransactionDecoder } from "@solana/kit";
 import { claimServiceRedemptionValue, getServiceRedemptionSession, updateServiceRedemptionSession } from "../../../../lib/blink-redemption-store";
 import { createAppClient } from "../../../../lib/solana-client";
 import { validateRedemptionIntentOnChain } from "../../../../lib/blink-redemption-chain-validation";
@@ -21,7 +21,7 @@ export async function POST(request: Request, context: { params: Promise<{ token:
     }
 
     const session = await getServiceRedemptionSession(token);
-    if (!session || session.status !== "ready_to_prepare") {
+    if (!session || !["waiting_customer_ready", "ready_to_prepare"].includes(session.status)) {
       return NextResponse.json({ error: "La solicitud ya no acepta una transacción." }, { status: 409 });
     }
 
@@ -29,6 +29,10 @@ export async function POST(request: Request, context: { params: Promise<{ token:
     await validateRedemptionIntentOnChain(chain, session);
 
     const transaction = getTransactionDecoder().decode(getBase64Encoder().encode(body.transaction));
+    assertIsTransactionWithDurableNonceLifetime(transaction);
+    if (transaction.lifetimeConstraint.nonceAccountAddress !== session.nonceAddress) {
+      return NextResponse.json({ error: "La transacción no usa el nonce durable autorizado para este enlace." }, { status: 400 });
+    }
     if (!hasSignature(transaction.signatures[address(session.owner)]) ||
         hasSignature(transaction.signatures[address(session.walletAddress)])) {
       return NextResponse.json({ error: "La transacción debe estar firmada por el concesionario y pendiente de la firma del cliente." }, { status: 400 });

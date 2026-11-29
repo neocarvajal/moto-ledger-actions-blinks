@@ -19,6 +19,7 @@ export type ServiceRedemptionSession = {
   puntos: string;
   kilometrajeActual: string;
   idCanje: string;
+  nonceAddress: string;
   lastValidBlockHeight: string;
   cluster: RedemptionCluster;
   transaction: string | null;
@@ -112,7 +113,7 @@ export async function createServiceRedemptionSession(
   if (!/^\d+$/.test(input.kilometrajeActual) || !/^\d+$/.test(input.idCanje)) {
     throw new Error("Los datos del canje no son válidos.");
   }
-  for (const value of [input.owner, input.concesionario, input.cliente, input.venta, input.moto, input.walletAddress, input.mint]) {
+  for (const value of [input.owner, input.concesionario, input.cliente, input.venta, input.moto, input.walletAddress, input.mint, input.nonceAddress]) {
     if (!isRedemptionAddress(value)) throw new Error("La solicitud contiene una dirección inválida.");
   }
 
@@ -218,14 +219,9 @@ export async function claimServiceRedemptionValue(token: string, field: "transac
   return result === "OK";
 }
 
-export async function releaseServiceRedemptionValue(token: string, field: "transaction" | "signed") {
-  await redisCommand("DEL", `${redisKey(token)}:${field}`);
-}
-
 export async function updateServiceRedemptionSession(
   token: string,
-  update: (session: ServiceRedemptionSession) => ServiceRedemptionSession,
-  options: { allowTransactionReset?: boolean; allowSignedTransactionReset?: boolean } = {}
+  update: (session: ServiceRedemptionSession) => ServiceRedemptionSession
 ) {
   const key = redisKey(token);
   const current = await getServiceRedemptionSession(token);
@@ -233,22 +229,15 @@ export async function updateServiceRedemptionSession(
   const next = update(current);
   const immutableFields: (keyof ServiceRedemptionSession)[] = [
     "owner", "ownerAccessTokenHash", "concesionario", "cliente", "venta", "moto", "clienteNombre", "clienteCedula",
-    "walletAddress", "mint", "catalogServices", "kilometrajeActual", "idCanje", "cluster", "createdAt", "expiresAt",
+    "walletAddress", "mint", "catalogServices", "servicioId", "servicioNombre", "puntos", "kilometrajeActual", "idCanje", "nonceAddress", "cluster", "createdAt", "expiresAt",
   ];
   if (immutableFields.some((field) => next[field] !== current[field])) {
     throw new Error("No se puede modificar la intención original del canje.");
   }
-  const serviceChanged = next.servicioId !== current.servicioId || next.servicioNombre !== current.servicioNombre || next.puntos !== current.puntos;
-  if (serviceChanged && (current.status !== "waiting_customer_ready" || next.status !== "ready_to_prepare")) {
-    throw new Error("El servicio solo puede seleccionarse una vez y antes de preparar la transacción.");
-  }
-
   const allowedTransitions: Record<ServiceRedemptionSession["status"], ServiceRedemptionSession["status"][]> = {
-    waiting_customer_ready: ["ready_to_prepare", "cancelled"],
+    waiting_customer_ready: ["ready_to_prepare", "waiting_customer_signature", "cancelled"],
     ready_to_prepare: ["waiting_customer_signature", "cancelled"],
-    waiting_customer_signature: options.allowTransactionReset
-      ? ["signed", "completed", "ready_to_prepare"]
-      : ["signed", "completed"],
+    waiting_customer_signature: ["signed", "completed"],
     signed: ["completed", "cancelled"],
     completed: [],
     cancelled: [],
@@ -256,38 +245,15 @@ export async function updateServiceRedemptionSession(
   if (next.status !== current.status && !allowedTransitions[current.status].includes(next.status)) {
     throw new Error("Transición de estado de canje no permitida.");
   }
-  if (!options.allowTransactionReset && current.status !== "ready_to_prepare" && next.transaction !== current.transaction) {
-    throw new Error("La transacción preparada no puede sustituirse.");
+  if (!["waiting_customer_ready", "ready_to_prepare"].includes(current.status) && next.transaction !== current.transaction) {
+    throw new Error("La transacción autorizada no puede sustituirse.");
   }
-  if (!options.allowSignedTransactionReset && current.status !== "waiting_customer_signature" && next.signedTransaction !== current.signedTransaction) {
+  if (current.status !== "waiting_customer_signature" && next.signedTransaction !== current.signedTransaction) {
     throw new Error("La firma del cliente no puede sustituirse.");
   }
   const remainingSeconds = Math.max(1, Math.ceil((next.expiresAt - Date.now()) / 1000));
   await redisCommand("SET", key, JSON.stringify(next), "EX", remainingSeconds);
   return next;
-}
-
-export async function resetExpiredServiceRedemptionTransaction(token: string, currentBlockHeight: bigint) {
-  const session = await getServiceRedemptionSession(token);
-  if (!session) return null;
-  if (session.status === "ready_to_prepare" && !session.transaction && !session.signedTransaction) {
-    return session;
-  }
-  if (session.status !== "waiting_customer_signature" || !session.transaction) {
-    throw new Error("El canje ya fue firmado o no admite una transacción nueva.");
-  }
-  if (currentBlockHeight <= BigInt(session.lastValidBlockHeight)) {
-    throw new Error("La transacción todavía está vigente; no es necesario preparar otra.");
-  }
-  await releaseServiceRedemptionValue(token, "transaction");
-  await releaseServiceRedemptionValue(token, "signed");
-  return updateServiceRedemptionSession(token, (current) => ({
-    ...current,
-    transaction: null,
-    signedTransaction: null,
-    lastValidBlockHeight: "0",
-    status: "ready_to_prepare",
-  }), { allowTransactionReset: true, allowSignedTransactionReset: true });
 }
 
 export const serviceRedemptionSessionTtlSeconds = SESSION_TTL_SECONDS;

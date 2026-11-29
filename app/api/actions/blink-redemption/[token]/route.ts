@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   address,
+  assertIsTransactionWithDurableNonceLifetime,
   getBase64Encoder,
   getTransactionDecoder,
 } from "@solana/kit";
@@ -119,14 +120,13 @@ export async function POST(
       return json({ error: "El saldo de puntos cambió y ya no alcanza para este servicio." }, 409);
     }
 
-    const currentBlockHeight = await chain.rpc.getBlockHeight({ commitment: "confirmed" }).send();
-    if (currentBlockHeight > BigInt(session.lastValidBlockHeight)) {
-      return json({ error: "La transacción preparada caducó. Pide al concesionario que prepare una transacción nueva con este mismo enlace." }, 409);
-    }
-
     const transaction = getTransactionDecoder().decode(
       getBase64Encoder().encode(session.transaction),
     );
+    assertIsTransactionWithDurableNonceLifetime(transaction);
+    if (transaction.lifetimeConstraint.nonceAccountAddress !== session.nonceAddress) {
+      return json({ error: "La transacción no usa el nonce durable autorizado para este enlace." }, 409);
+    }
     if (
       !hasSignature(transaction.signatures[address(session.owner)]) ||
       hasSignature(transaction.signatures[address(session.walletAddress)])

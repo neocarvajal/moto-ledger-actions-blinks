@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import {
   createServiceRedemptionSession,
-  createServiceRedemptionToken,
   createServiceRedemptionOwnerToken,
   hashServiceRedemptionOwnerToken,
   isRedemptionAddress,
@@ -17,6 +16,7 @@ export async function POST(request: Request) {
   try {
     const body = (await request.json()) as Record<string, unknown>;
     if (
+      typeof body.token !== "string" || !/^[a-f0-9]{64}$/.test(body.token) ||
       !isRedemptionAddress(body.owner) ||
       !isRedemptionAddress(body.concesionario) ||
       !isRedemptionAddress(body.cliente) ||
@@ -24,6 +24,7 @@ export async function POST(request: Request) {
       !isRedemptionAddress(body.moto) ||
       !isRedemptionAddress(body.walletAddress) ||
       !isRedemptionAddress(body.mint) ||
+      !isRedemptionAddress(body.nonceAddress) ||
       typeof body.clienteNombre !== "string" || !body.clienteNombre.trim() || body.clienteNombre.length > 120 ||
       typeof body.clienteCedula !== "string" || !body.clienteCedula.trim() || body.clienteCedula.length > 32 ||
       typeof body.servicioNombre !== "string" || !body.servicioNombre.trim() || body.servicioNombre.length > 100 ||
@@ -43,7 +44,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Los datos de la solicitud de canje no son válidos." }, { status: 400 });
     }
 
-    const token = createServiceRedemptionToken();
+    const token = body.token;
     const ownerToken = createServiceRedemptionOwnerToken();
     const session = await createServiceRedemptionSession(token, {
       owner: body.owner,
@@ -56,6 +57,7 @@ export async function POST(request: Request) {
       clienteCedula: body.clienteCedula.trim(),
       walletAddress: body.walletAddress,
       mint: body.mint,
+      nonceAddress: body.nonceAddress,
       catalogServices: body.catalogServices as { id: number; nombre: string; descripcion: string; puntos: string }[],
       servicioId: body.servicioId,
       servicioNombre: body.servicioNombre.trim(),

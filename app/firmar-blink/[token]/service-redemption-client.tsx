@@ -24,7 +24,7 @@ type Session = {
   puntos: string;
   kilometrajeActual: string;
   idCanje: string;
-  lastValidBlockHeight: string;
+  nonceAddress?: string;
   cluster: "devnet" | "testnet" | "mainnet" | "localnet";
   transaction: string | null;
   signedTransaction: string | null;
@@ -54,12 +54,10 @@ export function BlinkRedemptionClient({ token }: { token: string }) {
   const [verifiedWalletAddress, setVerifiedWalletAddress] = useState<string | null>(null);
   const [verifyingWallet, setVerifyingWallet] = useState(false);
   const [broadcastSignature, setBroadcastSignature] = useState<string | null>(null);
-  const readyRequestedRef = useRef<string | null>(null);
   const verificationRef = useRef<string | null>(null);
   const lastTransactionRef = useRef<string | null | undefined>(undefined);
   const sessionStatus = session?.status;
   const sessionExpiresAt = session?.expiresAt;
-  const sessionWalletAddress = session?.walletAddress;
   const connectedWalletAddress = connected?.account.address;
   const walletVerificationStale = Boolean(accessToken && connectedWalletAddress !== verifiedWalletAddress);
   const activeAccessToken = walletVerificationStale ? null : accessToken;
@@ -194,7 +192,6 @@ export function BlinkRedemptionClient({ token }: { token: string }) {
   useEffect(() => {
     if (!walletVerificationStale) return;
     verificationRef.current = null;
-    readyRequestedRef.current = null;
     let active = true;
     void fetch(`/api/blink-redemption/${token}`, { cache: "no-store" })
       .then(async (response) => {
@@ -206,29 +203,6 @@ export function BlinkRedemptionClient({ token }: { token: string }) {
       });
     return () => { active = false; };
   }, [connectedWalletAddress, walletVerificationStale, token]);
-
-  useEffect(() => {
-    if (
-      sessionStatus !== "waiting_customer_ready" ||
-      !accessToken ||
-      connectedWalletAddress !== sessionWalletAddress ||
-      readyRequestedRef.current === token
-    ) return;
-    readyRequestedRef.current = token;
-    void fetch(`/api/blink-redemption/${token}/ready`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-wallet-verification": accessToken },
-      cache: "no-store",
-      body: JSON.stringify({ walletAddress: connectedWalletAddress }),
-    }).then(async (response) => {
-      const payload = await response.json() as { error?: string };
-      if (!response.ok) throw new Error(payload.error ?? "No se pudo avisar al concesionario.");
-      setSession(await loadSession());
-    }).catch((cause) => {
-      readyRequestedRef.current = null;
-      setError(cause instanceof Error ? cause.message : "No se pudo avisar al concesionario.");
-    });
-  }, [sessionStatus, sessionWalletAddress, connectedWalletAddress, token, loadSession, accessToken]);
 
   const signedSession = session && ["waiting_customer_signature", "signed", "completed"].includes(session.status) ? session : null;
   const signedCliente = signedSession?.cliente;
@@ -279,10 +253,6 @@ export function BlinkRedemptionClient({ token }: { token: string }) {
     setSigning(true);
     setError(null);
     try {
-      const currentBlockHeight = await client.rpc.getBlockHeight({ commitment: "confirmed" }).send();
-      if (currentBlockHeight > BigInt(session.lastValidBlockHeight)) {
-        throw new Error("La transacción preparada caducó en Solana. Pide al concesionario que prepare una transacción nueva con este mismo enlace.");
-      }
       await validateRedemptionIntentOnChain(client, session);
       const tx = getTransactionDecoder().decode(getBase64Encoder().encode(session.transaction));
       const signer = connected.signer;
@@ -292,6 +262,11 @@ export function BlinkRedemptionClient({ token }: { token: string }) {
       // Once the wallet returns a signed transaction it belongs to the customer:
       // send it and report the real Solana error instead of discarding the signature.
       const [signed] = await signer.modifyAndSignTransactions([tx]);
+      const sameBytes = signed.messageBytes.length === tx.messageBytes.length &&
+        Array.from(signed.messageBytes).every((byte, index) => byte === tx.messageBytes[index]);
+      if (!sameBytes) {
+        throw new Error("La wallet modificó la transacción autorizada por el concesionario. Firma cancelada.");
+      }
       const customerSignature = signed.signatures[address(session.walletAddress)];
       if (!customerSignature || customerSignature.every((byte) => byte === 0)) {
         throw new Error("La wallet no devolvió la firma del cliente.");
@@ -367,7 +342,7 @@ export function BlinkRedemptionClient({ token }: { token: string }) {
         <p className="mt-5 text-[9px] font-bold tracking-[0.18em] text-[#e60012]">MOTOLEDGER · CANJE TOKEN-2022</p>
         <h1 className="mt-2 text-xl font-bold text-[#252a30]">Autorizar canje de puntos</h1>
         <p className="mt-2 text-xs leading-relaxed text-[#737b84]">Revisa los datos antes de firmar. Tu wallet autorizará la quema de puntos indicada; no compartas tu frase semilla ni claves privadas.</p>
-        <p className="mt-2 text-[10px] leading-relaxed text-[#858d96]">La transacción se prepara cuando conectas la wallet vinculada, para que su vigencia no se consuma mientras abres el enlace.</p>
+        <p className="mt-2 text-[10px] leading-relaxed text-[#858d96]">El concesionario ya autorizó esta transacción con un nonce durable: puedes abrir el enlace y firmar cuando quieras, sin depender de un blockhash reciente.</p>
         <div className="mt-5 rounded-xl bg-[#f7f8fa] p-4 text-xs">
           <div className="grid grid-cols-2 gap-4">
             <div className="col-span-2"><p className="text-[9px] font-semibold uppercase text-[#9299a1]">Servicio</p><p className="mt-1 font-bold text-[#252a30]">{session.servicioNombre}</p></div>
@@ -414,7 +389,7 @@ export function BlinkRedemptionClient({ token }: { token: string }) {
         ) : connected.account.address !== session.walletAddress ? (
           <p className="mt-5 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">Conecta la wallet vinculada a este cliente: {shortAddress(session.walletAddress)}.</p>
         ) : !canSign ? (
-          <p className="mt-5 rounded-lg bg-[#f7f8fa] p-3 text-xs text-[#68717b]">{session.status === "waiting_customer_ready" ? "Wallet conectada. Avisando al concesionario para preparar una transacción nueva…" : "Wallet lista. Esperando que el concesionario prepare la transacción de canje…"}</p>
+          <p className="mt-5 rounded-lg bg-[#f7f8fa] p-3 text-xs text-[#68717b]">Wallet conectada. El concesionario todavía está autorizando el canje en Solana; actualiza esta página en unos instantes.</p>
         ) : (
           <button type="button" disabled={signing} onClick={() => void sign()} className="mt-5 w-full rounded-xl bg-[#e60012] px-4 py-3 text-xs font-bold text-white hover:bg-[#c90010] disabled:opacity-50">{signing ? "Esperando firma…" : `Autorizar quema de ${BigInt(session.puntos).toLocaleString("es-VE")} puntos`}</button>
         )}
