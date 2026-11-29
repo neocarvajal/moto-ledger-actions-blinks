@@ -195,7 +195,7 @@ export async function consumeServiceRedemptionChallenge(token: string, wallet: s
   );
 }
 
-export async function claimServiceRedemptionValue(token: string, field: "transaction" | "signed", value: string) {
+export async function claimServiceRedemptionValue(token: string, field: "transaction" | "signed" | "selection", value: string) {
   if (!value || value.length > 20_000) throw new Error("Valor de solicitud inválido.");
   const result = await redisCommand<string>(
     "SET",
