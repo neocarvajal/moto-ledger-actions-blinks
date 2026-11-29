@@ -20,6 +20,8 @@ export async function POST(request: Request) {
       !isRedemptionAddress(body.owner) ||
       !isRedemptionAddress(body.concesionario) ||
       !isRedemptionAddress(body.cliente) ||
+      !isRedemptionAddress(body.venta) ||
+      !isRedemptionAddress(body.moto) ||
       !isRedemptionAddress(body.walletAddress) ||
       !isRedemptionAddress(body.mint) ||
       typeof body.clienteNombre !== "string" || !body.clienteNombre.trim() || body.clienteNombre.length > 120 ||
@@ -48,6 +50,8 @@ export async function POST(request: Request) {
       ownerAccessTokenHash: hashServiceRedemptionOwnerToken(ownerToken),
       concesionario: body.concesionario,
       cliente: body.cliente,
+      venta: body.venta,
+      moto: body.moto,
       clienteNombre: body.clienteNombre.trim(),
       clienteCedula: body.clienteCedula.trim(),
       walletAddress: body.walletAddress,
