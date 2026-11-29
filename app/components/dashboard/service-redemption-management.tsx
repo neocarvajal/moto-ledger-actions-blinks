@@ -352,7 +352,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
             console.warn("Blink eligibility check failed:", sale.address, error);
           }
         }
-        if (active) setOpportunities(rows.filter((item) => item.balance > 0n && !item.warrantyActive && Boolean(item.wallet)));
+        if (active) setOpportunities(rows.filter((item) => item.balance > 0n && !item.warrantyActive && Boolean(item.wallet) && services.some((service) => service.puntos <= item.balance)));
       })().finally(() => { if (active) setLoadingOpportunities(false); });
     }, 0);
     return () => { active = false; window.clearTimeout(timer); };
