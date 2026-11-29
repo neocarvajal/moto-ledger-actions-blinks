@@ -165,7 +165,7 @@ El repositorio parte de la aplicación MotoLedger y del flujo de canje por QR. L
 | Endpoint Action POST | Entrega la transacción preparada y parcialmente firmada por el owner. Exige el token temporal emitido tras la prueba de propiedad de wallet, comprueba la firma del concesionario y vuelve a validar la intención on-chain. |
 | Verificación privada de wallet | Desafío de un solo uso firmado sin transacción; el servidor verifica la firma y emite un acceso temporal para los datos protegidos. |
 | `actions.json` | Implementado en `/actions.json` para mapear las páginas de canje a la API Action. |
-| Página Blink Trust Layer | Implementada en `/blink/[token]`. Presenta concesionario, cliente con identificación enmascarada, wallet, servicio, puntos y advertencia sobre el alcance del recibo. |
+| Página Blink Trust Layer | Implementada en `/blink/[token]`. Antes de verificar muestra solo información genérica; después de la prueba de wallet presenta concesionario, cliente con identificación enmascarada, wallet, servicio y puntos. |
 | Preparación remota desde el dashboard | Pendiente. El owner debe poder autorizar la transacción antes de compartir el enlace, sin requerir que el cliente abra primero el QR. |
 | Callback y verificación del envío desde Blink | Pendiente. Debe registrar la firma enviada por la wallet y verificar la PDA del recibo para sincronizar el dashboard. |
 | Módulo de canjes | El historial existente consulta recibos on-chain; falta integrar explícitamente el origen Blink y su seguimiento. |
