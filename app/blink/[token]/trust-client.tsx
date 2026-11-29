@@ -79,6 +79,22 @@ export function BlinkTrustClient({ token }: { token: string }) {
     if (data && data.cluster !== cluster) setCluster(data.cluster);
   }, [data, cluster, setCluster]);
 
+  useEffect(() => {
+    if (!data?.disabled) return;
+    let active = true;
+    const refresh = async () => {
+      try {
+        const response = await fetch(`/api/actions/service-redemption/${token}`, { cache: "no-store" });
+        const payload = await response.json() as PublicData & { error?: string };
+        if (response.ok && active) setData(payload);
+      } catch {
+        // Keep the public view available; the session may still be preparing.
+      }
+    };
+    const timer = window.setInterval(() => { void refresh(); }, 2_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [data?.disabled, token]);
+
   const connectedAddress = connected?.account.address;
 
   useEffect(() => {
