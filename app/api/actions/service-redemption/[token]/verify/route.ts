@@ -84,9 +84,10 @@ export async function POST(request: Request, context: { params: Promise<{ token:
       const tokenBalance = await chain.rpc.getTokenAccountBalance(tokenAccount).send();
       pointsBalance = tokenBalance.value.amount;
     }
-    const dealer = await chain.registro.accounts.concesionario.fetch(
-      address(session.concesionario)
-    );
+    const [dealer, motorcycle] = await Promise.all([
+      chain.registro.accounts.concesionario.fetch(address(session.concesionario)),
+      chain.registro.accounts.moto.fetch(address(session.moto)),
+    ]);
     const accessToken = await issueServiceRedemptionAccessToken(token, body.account);
 
     return json({
@@ -107,6 +108,7 @@ export async function POST(request: Request, context: { params: Promise<{ token:
         },
         redemption: {
           service: service.nombre,
+          motorcycle: `${motorcycle.data.marca} ${motorcycle.data.modelo}`,
           points: session.puntos,
           services,
           pointsBalance,
