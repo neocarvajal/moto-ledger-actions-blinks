@@ -80,7 +80,6 @@ export function BlinkTrustClient({ token }: { token: string }) {
   }, [data, cluster, setCluster]);
 
   const connectedAddress = connected?.account.address;
-  const signer = connected?.signer;
 
   useEffect(() => {
     if (!connectedAddress) {
@@ -114,17 +113,9 @@ export function BlinkTrustClient({ token }: { token: string }) {
           throw new Error(challenge.error ?? "Esta wallet no está vinculada al cliente de la solicitud.");
         }
 
-        const messageSigner = signer as unknown as {
-          signMessages?: (messages: readonly Uint8Array[]) => Promise<readonly Uint8Array[]>;
-        } | undefined;
-        if (!messageSigner?.signMessages) {
-          throw new Error("Esta wallet no permite firmar mensajes para verificar su identidad. Prueba con una wallet compatible con Solana Wallet Standard.");
-        }
-
-        const signatures = await messageSigner.signMessages([
+            const signature = await client.wallet.signMessage(
           new TextEncoder().encode(challenge.message),
-        ]);
-        const signature = signatures[0];
+        );
         if (!signature) throw new Error("La wallet no devolvió la firma de verificación.");
 
         const verifyResponse = await fetch(
@@ -158,7 +149,7 @@ export function BlinkTrustClient({ token }: { token: string }) {
     })();
 
     return () => { active = false; };
-  }, [connectedAddress, signer, data, cluster, token]);
+  }, [connectedAddress, data, cluster, token, client]);
 
   if (loading) {
     return <main className="flex min-h-screen items-center justify-center bg-[#f7f8fa] p-5"><p className="text-sm text-[#68717b]">Verificando la solicitud pública…</p></main>;
