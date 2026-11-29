@@ -10,7 +10,6 @@ El nuevo flujo está diseñado para que el cliente pueda verificar la wallet vin
 
 | Recurso | Referencia |
 | --- | --- |
-| Repositorio | [neocarvajal/moto-ledger-actions-blinks](https://github.com/neocarvajal/moto-ledger-actions-blinks) |
 | Programa MotoLedger | [Solana Explorer · Devnet](https://explorer.solana.com/address/64dHKqRTBciEidqLJqCvTWEGWkR1QqyYDZgomMt9AWCj?cluster=devnet) |
 | Red de referencia | Solana Devnet |
 
