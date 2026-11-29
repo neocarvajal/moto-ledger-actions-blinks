@@ -7,7 +7,7 @@ export async function GET() {
     {
       rules: [
         {
-          pathPattern: "/canjear-servicio/**",
+          pathPattern: "/blink/**",
           apiPath: "/api/actions/service-redemption/**",
         },
       ],
