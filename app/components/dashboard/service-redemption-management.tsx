@@ -732,7 +732,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
                   <p className={`mt-3 text-[11px] font-bold tabular-nums ${remaining <= 30 ? "text-red-600" : "text-[#68717b]"}`}>Tiempo de sesión: {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}</p>
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[11px] leading-relaxed text-[#737b84]">El cliente abre el enlace, verifica la wallet vinculada, elige un servicio del catálogo y firma. El concesionario enviará la transacción y verificará el recibo directamente en Solana.</p>
+                  <p className="text-[11px] leading-relaxed text-[#737b84]">El cliente abre el enlace, verifica la wallet vinculada, elige un servicio del catálogo y firma. La wallet transmite la transacción; el concesionario supervisa y verifica el recibo directamente en Solana.</p>
                   <div className="mt-4 space-y-3">
                     <div className="rounded-lg border border-[#ccebd9] bg-[#f3fbf6] p-3">
                       <p className="text-[9px] font-bold tracking-wider text-[#168354]">1 · SOLICITUD DE CANJE</p>
