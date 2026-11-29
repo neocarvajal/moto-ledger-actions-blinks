@@ -24,6 +24,7 @@ type TrustData = {
     mint: string;
     cluster: string;
     expiresAt: number;
+    services: { id: number; nombre: string; descripcion: string; puntos: string }[];
   };
 };
 
@@ -56,6 +57,8 @@ export function BlinkTrustClient({ token }: { token: string }) {
   const [loading, setLoading] = useState(true);
   const [verifying, setVerifying] = useState(false);
   const [verifiedWalletAddress, setVerifiedWalletAddress] = useState<string | null>(null);
+  const [selectedServiceId, setSelectedServiceId] = useState<number | null>(null);
+  const [selectingServiceId, setSelectingServiceId] = useState<number | null>(null);
   const verificationRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -164,6 +167,27 @@ export function BlinkTrustClient({ token }: { token: string }) {
     return () => { active = false; };
   }, [connectedAddress, data, cluster, token, client]);
 
+  const selectService = async (serviceId: number) => {
+    if (!accessToken || !connectedAddress || selectingServiceId !== null || selectedServiceId !== null) return;
+    setSelectingServiceId(serviceId);
+    setError(null);
+    try {
+      const response = await fetch(`/api/service-redemption/${token}/select`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-wallet-verification": accessToken },
+        cache: "no-store",
+        body: JSON.stringify({ walletAddress: connectedAddress, serviceId }),
+      });
+      const payload = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(payload.error ?? "No se pudo seleccionar el servicio.");
+      setSelectedServiceId(serviceId);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "No se pudo seleccionar el servicio.");
+    } finally {
+      setSelectingServiceId(null);
+    }
+  };
+
   if (loading) {
     return <main className="flex min-h-screen items-center justify-center bg-[#f7f8fa] p-5"><p className="text-sm text-[#68717b]">Verificando la solicitud pública…</p></main>;
   }
@@ -242,21 +266,39 @@ export function BlinkTrustClient({ token }: { token: string }) {
                 <p className="mt-1 break-all font-mono text-[10px] text-[#424950]">{shortAddress(trust.customer.wallet)}</p>
               </section>
               <section className="rounded-xl border border-[#e9ebee] bg-[#fafbfc] p-4">
-                <h2 className="text-[10px] font-bold tracking-wide text-[#68717b]">DETALLE DEL CANJE</h2>
-                <p className="mt-2 text-sm font-bold text-[#252a30]">{trust.redemption.service}</p>
-                <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
-                  <div><p className="text-[9px] text-[#9299a1]">Puntos a quemar</p><p className="mt-1 font-bold text-[#e60012]">{BigInt(trust.redemption.points).toLocaleString("es-VE")}</p></div>
-                  <div><p className="text-[9px] text-[#9299a1]">Kilometraje</p><p className="mt-1 font-semibold text-[#252a30]">{BigInt(trust.redemption.mileageKm).toLocaleString("es-VE")} km</p></div>
+                <h2 className="text-[10px] font-bold tracking-wide text-[#68717b]">TU CATÁLOGO DE SERVICIOS</h2>
+                <p className="mt-2 text-xs leading-relaxed text-[#68717b]">Elige el servicio que deseas canjear. Los puntos se descuentan únicamente cuando firmes y la transacción se confirme en Solana.</p>
+                <div className="mt-3 space-y-2">
+                  {trust.redemption.services.map((service) => (
+                    <div key={service.id} className="rounded-lg border border-[#e2e5e8] bg-white p-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-[#252a30]">{service.nombre}</p>
+                          {service.descripcion && <p className="mt-1 text-[10px] text-[#68717b]">{service.descripcion}</p>}
+                          <p className="mt-2 text-xs font-bold text-[#e60012]">{BigInt(service.puntos).toLocaleString("es-VE")} puntos</p>
+                        </div>
+                        <button type="button" disabled={selectedServiceId !== null || selectingServiceId !== null || data.disabled} onClick={() => void selectService(service.id)} className="shrink-0 rounded-lg bg-[#e60012] px-3 py-2 text-[10px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
+                          {selectedServiceId === service.id ? "Seleccionado" : selectingServiceId === service.id ? "Enviando…" : "Elegir"}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
                 </div>
-                <p className="mt-3 break-all font-mono text-[9px] text-[#68717b]">Mint Token-2022: {trust.redemption.mint}</p>
+                {selectedServiceId !== null && <p className="mt-3 rounded-lg bg-[#f3fbf6] p-3 text-[10px] font-semibold text-[#168354]">Servicio seleccionado. El concesionario está preparando la transacción para tu firma.</p>}
+                <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
+                  <div><p className="text-[9px] text-[#9299a1]">Kilometraje registrado</p><p className="mt-1 font-semibold text-[#252a30]">{BigInt(trust.redemption.mileageKm).toLocaleString("es-VE")} km</p></div>
+                  <div><p className="text-[9px] text-[#9299a1]">Red</p><p className="mt-1 font-semibold text-[#252a30]">{trust.redemption.cluster}</p></div>
+                </div>
               </section>
             </div>
             <div className="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[10px] leading-relaxed text-amber-900">
               Firmar autoriza el canje y la quema de puntos. El recibo on-chain demuestra que el canje se registró; no demuestra que el taller ya haya prestado físicamente el servicio.
             </div>
-            <a href={blinkUrl} target="_blank" rel="noreferrer" className={`mt-5 flex w-full items-center justify-center rounded-lg px-4 py-3 text-xs font-bold text-white ${data.disabled ? "pointer-events-none bg-[#9ca3af]" : "bg-[#e60012] hover:bg-[#c90010]"}`}>
-              {data.disabled ? "Esperando autorización del concesionario" : "Continuar en wallet para firmar"}
-            </a>
+            {selectedServiceId !== null && (
+              <a href={blinkUrl} target="_blank" rel="noreferrer" className={`mt-5 flex w-full items-center justify-center rounded-lg px-4 py-3 text-xs font-bold text-white ${data.disabled ? "pointer-events-none bg-[#9ca3af]" : "bg-[#e60012] hover:bg-[#c90010]"}`}>
+                {data.disabled ? "Esperando transacción del concesionario…" : "Continuar en wallet para firmar"}
+              </a>
+            )}
           </>
         ) : (
           <>
