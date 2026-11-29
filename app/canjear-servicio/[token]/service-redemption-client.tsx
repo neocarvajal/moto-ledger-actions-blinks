@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { address, getBase64Encoder, getTransactionDecoder, getBase64EncodedWireTransaction } from "@solana/kit";
-import { useConnectedWallet, useConnect, useWallets } from "@solana/kit-plugin-wallet/react";
+import { useConnectedWallet, useConnect, useDisconnect, useWallets } from "@solana/kit-plugin-wallet/react";
 import { useAppClient } from "../../lib/client-provider";
 import { useCluster } from "../../components/cluster-context";
 import { validateRedemptionIntentOnChain } from "../../lib/service-redemption-chain-validation";
@@ -41,6 +41,7 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
   const wallets = useWallets(client);
   const connected = useConnectedWallet(client);
   const { dispatchAsync: connect, isRunning: connecting } = useConnect(client);
+  const { dispatchAsync: disconnect, isRunning: disconnecting } = useDisconnect(client);
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -294,7 +295,8 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
               ))}
             </div>
           ) : (
-            <p className="mt-5 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">La wallet conectada no coincide o no pudo verificarse. Desconéctala desde tu wallet y conecta la cuenta registrada en el concesionario.</p>
+            <div className="mt-5 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">La wallet conectada no coincide o no pudo verificarse. Desconéctala e intenta con la cuenta registrada en el concesionario.</div>
+            <button type="button" disabled={disconnecting} onClick={() => { void disconnect().catch(() => setError("No se pudo desconectar la wallet.")); }} className="mt-3 w-full rounded-lg border border-[#e2e5e8] px-4 py-3 text-xs font-semibold text-[#424950] disabled:opacity-50">{disconnecting ? "Desconectando…" : "Desconectar wallet"}</button>
           )}
         </section>
       </main>
