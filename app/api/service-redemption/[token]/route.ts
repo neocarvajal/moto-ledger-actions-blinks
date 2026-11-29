@@ -32,8 +32,8 @@ export async function DELETE(_request: Request, context: { params: Promise<{ tok
       return NextResponse.json({ error: "Solo el concesionario que creó el enlace puede cancelarlo." }, { status: 403 });
     }
     const updated = await updateServiceRedemptionSession(token, (session) => {
-      if (session.status === "signed" || session.status === "completed") {
-        throw new Error("El cliente ya firmó. No se puede cancelar desde el QR.");
+      if (session.status === "waiting_customer_signature" || session.status === "signed" || session.status === "completed") {
+        throw new Error("La transacción ya fue entregada a la wallet del cliente y no se puede cancelar.");
       }
       if (session.status === "cancelled") return session;
       return { ...session, status: "cancelled" };
