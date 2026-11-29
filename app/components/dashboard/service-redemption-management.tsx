@@ -92,9 +92,9 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
   const [session, setSession] = useState<RedemptionSession | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [receipt, setReceipt] = useState<Receipt | null>(null);
-  const [showQrModal, setShowQrModal] = useState(false);
+  const [showBlinkModal, setShowBlinkModal] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
-  const [qrError, setQrError] = useState<string | null>(null);
+  const [sessionError, setSessionError] = useState<string | null>(null);
   const sendingRef = useRef(false);
   const preparingRef = useRef(false);
 
@@ -105,7 +105,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
   const selectedServiceRecord = services.find((item) => String(item.id) === selectedService) ?? null;
 
   useEffect(() => {
-    if (!showQrModal && !showCancelConfirm) return;
+    if (!showBlinkModal && !showCancelConfirm) return;
     const previousBodyOverflow = document.body.style.overflow;
     const previousDocumentOverflow = document.documentElement.style.overflow;
     document.body.style.overflow = "hidden";
@@ -114,7 +114,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
       document.body.style.overflow = previousBodyOverflow;
       document.documentElement.style.overflow = previousDocumentOverflow;
     };
-  }, [showQrModal, showCancelConfirm]);
+  }, [showBlinkModal, showCancelConfirm]);
 
   const loadChainData = useCallback(async () => {
     if (!connectedAccountAddress) {
@@ -438,7 +438,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
             preparingRef.current = true;
             void prepareRedemptionTransaction(session.token, session.idCanje, data.servicioId).catch(async (error) => {
               const message = error instanceof Error ? error.message : "No se pudo preparar el enlace Blink.";
-              setQrError(message); toast.error(message);
+              setSessionError(message); toast.error(message);
               await fetch(`/api/service-redemption/${session.token}`, { method: "DELETE", cache: "no-store", headers: { "x-owner-verification": session.ownerToken } }).catch(() => undefined);
               setSession(null);
             }).finally(() => { preparingRef.current = false; });
@@ -484,7 +484,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
                 await loadChainData(); await loadCustomerBalance();
               } catch (error) {
                 const message = error instanceof Error ? error.message : "No se pudo finalizar el canje.";
-                setQrError(message); toast.error(message);
+                setSessionError(message); toast.error(message);
               } finally { sendingRef.current = false; }
             })();
           }
@@ -513,7 +513,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
       nowSeconds <= activeSaleDetails.garantia.fechaVencimiento && km <= activeSaleDetails.garantia.kilometrajeMaximo;
     if (warrantyCovered) { toast.error("Este servicio aún está cubierto por la garantía. No se deben consumir puntos."); return; }
 
-    setBusy(true); setQrError(null); setShowQrModal(true); preparingRef.current = false;
+    setBusy(true); setSessionError(null); setShowBlinkModal(true); preparingRef.current = false;
     try {
       let idCanje = BigInt(Date.now());
       let canjeServicio = await deriveCanjeServicioPda(address(selectedCustomer), idCanje);
@@ -548,7 +548,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
     } catch (error) {
       console.error("Service redemption preparation:", error);
       const message = error instanceof Error ? error.message : "No se pudo preparar el canje.";
-      setQrError(message); toast.error(message);
+      setSessionError(message); toast.error(message);
     } finally { setBusy(false); }
   };
 
@@ -651,16 +651,16 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
 
       <button type="button" onClick={() => void startRedemption()} disabled={!catalogReady || busy || loading || checking || !selectedCustomer || !selectedSale || !selectedService || !wallet || balance === null || balance <= 0n || !activeSaleDetails || !mileage || Boolean(session)} className="mt-4 w-full rounded-lg bg-[#e60012] px-4 py-3 text-[11px] font-bold text-white hover:bg-[#c90010] disabled:cursor-not-allowed disabled:opacity-50">{busy ? "Generando enlace…" : "Generar enlace Blink para el cliente"}</button>
 
-      {showQrModal && (
+      {showBlinkModal && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto overscroll-contain bg-[#171b20]/55 p-4 backdrop-blur-md">
-          <section role="dialog" aria-modal="true" aria-labelledby="service-redemption-qr-title" className="my-auto max-h-[92vh] w-full max-w-2xl touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-[#e9ebee] bg-white shadow-2xl">
+          <section role="dialog" aria-modal="true" aria-labelledby="service-redemption-link-title" className="my-auto max-h-[92vh] w-full max-w-2xl touch-pan-y overflow-y-auto overscroll-contain rounded-2xl border border-[#e9ebee] bg-white shadow-2xl">
             <div className="flex items-start justify-between border-b border-[#eff0f2] px-5 py-4 sm:px-6">
               <div>
                 <p className="text-[9px] font-bold tracking-[0.16em] text-[#e60012]">FIDELIZACIÓN · TOKEN-2022</p>
-                <h2 id="service-redemption-qr-title" className="mt-1 text-[17px] font-bold text-[#252a30]">Autorizar canje de puntos</h2>
+                <h2 id="service-redemption-link-title" className="mt-1 text-[17px] font-bold text-[#252a30]">Compartir enlace Blink</h2>
                 <p className="mt-1 text-[10px] text-[#858d96]">{selectedCustomerRecord?.data.nombreCliente ?? "Cliente"} · Catálogo de servicios del concesionario</p>
               </div>
-              <button type="button" onClick={() => receipt ? setShowQrModal(false) : setShowCancelConfirm(true)} aria-label="Cerrar solicitud de canje" className="rounded-lg border border-[#e2e5e8] px-3 py-1.5 text-[12px] text-[#68717b] hover:bg-[#f7f8fa]">✕</button>
+              <button type="button" onClick={() => receipt ? setShowBlinkModal(false) : setShowCancelConfirm(true)} aria-label="Cerrar solicitud de canje" className="rounded-lg border border-[#e2e5e8] px-3 py-1.5 text-[12px] text-[#68717b] hover:bg-[#f7f8fa]">✕</button>
             </div>
             {receipt ? (
               <div className="p-8 text-center">
@@ -678,14 +678,14 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
                 </div>
                 <a className="mt-4 inline-block break-all text-[10px] font-semibold text-[#168354] underline" href={`https://explorer.solana.com/tx/${receipt.signature}?cluster=${cluster === "mainnet" ? "mainnet-beta" : cluster}`} target="_blank" rel="noopener noreferrer">Ver transacción en Solana Explorer ↗</a>
                 <p className="mt-4 text-[10px] text-[#68717b]">El proceso finalizó. Ya puedes cerrar esta ventana.</p>
-                <button type="button" onClick={() => setShowQrModal(false)} className="mt-5 rounded-lg bg-[#252a30] px-5 py-2.5 text-[10px] font-semibold text-white">Cerrar ventana</button>
+                <button type="button" onClick={() => setShowBlinkModal(false)} className="mt-5 rounded-lg bg-[#252a30] px-5 py-2.5 text-[10px] font-semibold text-white">Cerrar ventana</button>
               </div>
             ) : !session ? (
               <div className="p-8 text-center">
                 <div className="mx-auto h-9 w-9 animate-spin rounded-full border-2 border-[#f2c6ca] border-t-[#e60012]" />
                 <p className="mt-4 text-[12px] font-semibold text-[#252a30]">{busy ? "Preparando solicitud segura…" : "No se pudo preparar la solicitud"}</p>
-                {qrError && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-[10px] text-red-700">{qrError}</p>}
-                {qrError && <button type="button" onClick={() => { setShowQrModal(false); setQrError(null); }} className="mt-4 rounded-lg border border-[#e2e5e8] px-4 py-2 text-[10px] font-semibold text-[#424950]">Cerrar</button>}
+                {sessionError && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-[10px] text-red-700">{sessionError}</p>}
+                {sessionError && <button type="button" onClick={() => { setShowBlinkModal(false); setSessionError(null); }} className="mt-4 rounded-lg border border-[#e2e5e8] px-4 py-2 text-[10px] font-semibold text-[#424950]">Cerrar</button>}
               </div>
             ) : (
               <div className="grid gap-6 p-5 sm:grid-cols-[190px_1fr] sm:p-6">
@@ -718,7 +718,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
                   <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-[10px] leading-relaxed text-amber-900">
                     La transacción se prepara únicamente después de que el cliente selecciona un servicio y verifica su wallet. Así, el blockhash comienza a contar justo antes de solicitar la firma.
                   </div>
-                  {receipt && <button type="button" onClick={() => setShowQrModal(false)} className="mt-4 rounded-lg bg-[#252a30] px-4 py-2.5 text-[10px] font-semibold text-white">Cerrar ventana</button>}
+                  {receipt && <button type="button" onClick={() => setShowBlinkModal(false)} className="mt-4 rounded-lg bg-[#252a30] px-4 py-2.5 text-[10px] font-semibold text-white">Cerrar ventana</button>}
                   {!receipt && <button type="button" onClick={() => setShowCancelConfirm(true)} disabled={session.status === "signed"} className="mt-4 inline-flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-[10px] font-bold text-red-700 shadow-sm transition hover:border-red-300 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50">Cancelar proceso y cerrar</button>}
                 </div>
               </div>
@@ -732,7 +732,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
                   <h3 id="cancel-service-redemption-title" className="mt-1 text-[16px] font-bold text-[#252a30]">¿Cancelar el canje?</h3>
                 </div>
                 <div className="space-y-3 p-5">
-                  <p className="text-[11px] leading-relaxed text-[#535c66]">Se cerrará esta solicitud y el QR dejará de estar disponible. No se quemarán puntos si el cliente todavía no ha firmado.</p>
+                  <p className="text-[11px] leading-relaxed text-[#535c66]">Se cerrará esta solicitud y el enlace dejará de estar disponible. No se quemarán puntos si el cliente todavía no ha firmado.</p>
                   <div className="flex justify-end gap-2">
                     <button type="button" onClick={() => setShowCancelConfirm(false)} className="rounded-lg border border-[#e2e5e8] px-4 py-2.5 text-[10px] font-semibold text-[#424950]">Volver</button>
                     <button type="button" onClick={() => { void (async () => {
@@ -742,7 +742,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
                           const payload = await response.json() as { error?: string };
                           if (!response.ok) throw new Error(payload.error ?? "No se pudo cancelar el enlace.");
                         }
-                        setSession(null); setShowCancelConfirm(false); setShowQrModal(false); setQrError(null);
+                        setSession(null); setShowCancelConfirm(false); setShowBlinkModal(false); setSessionError(null);
                       } catch (error) { toast.error(error instanceof Error ? error.message : "No se pudo cancelar el enlace Blink."); }
                     })(); }} className="rounded-lg bg-red-600 px-4 py-2.5 text-[10px] font-bold text-white hover:bg-red-700">Sí, cancelar solicitud</button>
                   </div>
