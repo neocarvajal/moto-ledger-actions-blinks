@@ -138,8 +138,8 @@ export async function issueServiceRedemptionAccessToken(token: string, wallet: s
   const digest = createHash("sha256").update(accessToken).digest("hex");
   await redisCommand(
     "SET",
-    `${redisKey(token)}:access:${wallet}`,
-    digest,
+    `${redisKey(token)}:access:${wallet}:${digest}`,
+    "1",
     "EX",
     String(SESSION_TTL_SECONDS)
   );
@@ -148,22 +148,22 @@ export async function issueServiceRedemptionAccessToken(token: string, wallet: s
 
 export async function isServiceRedemptionAccessTokenValid(token: string, wallet: string, accessToken: string | null) {
   if (!isRedemptionAddress(wallet) || !accessToken || !/^[a-f0-9]{64}$/.test(accessToken)) return false;
-  const storedDigest = await redisCommand<string | null>(
+  const digest = createHash("sha256").update(accessToken).digest("hex");
+  const result = await redisCommand<string | null>(
     "GET",
-    `${redisKey(token)}:access:${wallet}`
+    `${redisKey(token)}:access:${wallet}:${digest}`
   );
-  const suppliedDigest = createHash("sha256").update(accessToken).digest("hex");
-  return storedDigest === suppliedDigest;
+  return result === "1";
 }
 
 export async function consumeServiceRedemptionAccessToken(token: string, wallet: string, accessToken: string | null) {
   if (!isRedemptionAddress(wallet) || !accessToken || !/^[a-f0-9]{64}$/.test(accessToken)) return false;
-  const storedDigest = await redisCommand<string | null>(
+  const digest = createHash("sha256").update(accessToken).digest("hex");
+  const result = await redisCommand<string | null>(
     "GETDEL",
-    `${redisKey(token)}:access:${wallet}`
+    `${redisKey(token)}:access:${wallet}:${digest}`
   );
-  const suppliedDigest = createHash("sha256").update(accessToken).digest("hex");
-  return storedDigest === suppliedDigest;
+  return result === "1";
 }
 
 export async function consumeServiceRedemptionChallenge(token: string, wallet: string) {
