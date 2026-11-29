@@ -34,8 +34,10 @@ export function BlinkTrustClient({ token }: { token: string }) {
   const [data, setData] = useState<TrustData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [origin, setOrigin] = useState("");
 
   useEffect(() => {
+    setOrigin(window.location.origin);
     let active = true;
     void fetch(`/api/actions/service-redemption/${token}`, { cache: "no-store" })
       .then(async (response) => {
@@ -61,8 +63,8 @@ export function BlinkTrustClient({ token }: { token: string }) {
   }
 
   const { dealership, customer, redemption } = data.trust;
-  const actionUrl = `${window.location.origin}/api/actions/service-redemption/${token}`;
-  const blinkUrl = `https://dial.to/?action=solana-action:${encodeURIComponent(actionUrl)}`;
+  const actionUrl = origin ? `${origin}/api/actions/service-redemption/${token}` : "";
+  const blinkUrl = actionUrl ? `https://dial.to/?action=solana-action:${encodeURIComponent(actionUrl)}` : "#";
 
   return (
     <main className="min-h-screen bg-[#f7f8fa] px-4 py-10">
