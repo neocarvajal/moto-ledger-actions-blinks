@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { useConnectedWallet, useConnect, useWallets } from "@solana/kit-plugin-wallet/react";
+import { useConnectedWallet, useConnect, useDisconnect, useWallets } from "@solana/kit-plugin-wallet/react";
 import { useAppClient } from "../../lib/client-provider";
 import { useCluster } from "../../components/cluster-context";
 
@@ -48,6 +48,7 @@ export function BlinkTrustClient({ token }: { token: string }) {
   const wallets = useWallets(client);
   const connected = useConnectedWallet(client);
   const { dispatchAsync: connect, isRunning: connecting } = useConnect(client);
+  const { dispatchAsync: disconnect, isRunning: disconnecting } = useDisconnect(client);
   const [data, setData] = useState<PublicData | null>(null);
   const [trust, setTrust] = useState<TrustData | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
@@ -260,7 +261,8 @@ export function BlinkTrustClient({ token }: { token: string }) {
             </a>
           </>
         ) : (
-          <div className="mt-5 rounded-lg bg-[#f7f8fa] p-3 text-xs text-[#68717b]">La wallet conectada no ha podido verificarse para esta solicitud.</div>
+          <div className="mt-5 rounded-lg bg-[#f7f8fa] p-3 text-xs text-[#68717b]">La wallet conectada no ha podido verificarse para esta solicitud. Desconéctala para intentar con otra cuenta.</div>
+          <button type="button" disabled={disconnecting} onClick={() => { void disconnect().catch(() => setError("No se pudo desconectar la wallet.")); }} className="mt-3 w-full rounded-lg border border-[#e2e5e8] px-4 py-3 text-xs font-semibold text-[#424950] disabled:opacity-50">{disconnecting ? "Desconectando…" : "Desconectar wallet"}</button>
         )}
         <p className="mt-5 text-center text-[9px] text-[#9299a1]">La firma de verificación no mueve fondos ni autoriza el canje. Nunca compartas tu frase semilla ni claves privadas.</p>
       </section>
