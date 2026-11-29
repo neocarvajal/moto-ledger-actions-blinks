@@ -296,8 +296,10 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
               ))}
             </div>
           ) : (
-            <div className="mt-5 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">La wallet conectada no coincide o no pudo verificarse. Desconéctala e intenta con la cuenta registrada en el concesionario.</div>
-            <button type="button" disabled={disconnecting} onClick={() => { void disconnect().catch(() => setError("No se pudo desconectar la wallet.")); }} className="mt-3 w-full rounded-lg border border-[#e2e5e8] px-4 py-3 text-xs font-semibold text-[#424950] disabled:opacity-50">{disconnecting ? "Desconectando…" : "Desconectar wallet"}</button>
+            <>
+              <div className="mt-5 rounded-lg bg-amber-50 p-3 text-xs text-amber-900">La wallet conectada no coincide o no pudo verificarse. Desconéctala e intenta con la cuenta registrada en el concesionario.</div>
+              <button type="button" disabled={disconnecting} onClick={() => { void disconnect().catch(() => setError("No se pudo desconectar la wallet.")); }} className="mt-3 w-full rounded-lg border border-[#e2e5e8] px-4 py-3 text-xs font-semibold text-[#424950] disabled:opacity-50">{disconnecting ? "Desconectando…" : "Desconectar wallet"}</button>
+            </>
           )}
         </section>
       </main>
