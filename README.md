@@ -261,11 +261,11 @@ La documentación y las capturas deben distinguir entre una prueba local y una o
 
 | Evidencia | Qué debe demostrar |
 | --- | --- |
-| **Action GET** | Respuesta HTTP con los metadatos de la Action y el contexto esperado. |
-| **Action POST** | Respuesta con una transacción sin firmar para la wallet correcta. |
+| **Action GET** | Respuesta HTTP con metadatos públicos genéricos, sin identidad ni datos privados del cliente. |
+| **Action POST** | Respuesta con la transacción preparada, solo después de verificar la wallet y presentar el acceso temporal. |
 | **Descubrimiento** | actions.json relaciona la URL Blink con su endpoint Action. |
-| **Blink / Trust Layer** | El cliente ve concesionario, identidad vinculada, servicio, puntos y wallet antes de firmar. |
-| **Firma de wallet** | La wallet del cliente muestra la transacción y el cliente la aprueba. |
+| **Blink / Trust Layer** | Antes de conectar, solo muestra información genérica; después de verificar la firma del mensaje, muestra concesionario, cliente, servicio, puntos y wallet. |
+| **Firma de wallet** | La wallet firma primero el mensaje de verificación y, en un paso separado, revisa y firma la transacción de canje. |
 | **Devnet Explorer** | Firma confirmada, programa correcto y resultado exitoso. |
 | **Estado antes/después** | Saldo Token-2022 y recibo de canje contrastados con las cuentas de MotoLedger. |
 | **Caso negativo** | Cliente inexistente, wallet distinta/no vinculada o servicio no disponible; la API rechaza la operación y no se produce un canje. |
