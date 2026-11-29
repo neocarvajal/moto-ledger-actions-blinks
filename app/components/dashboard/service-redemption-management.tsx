@@ -590,7 +590,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
                       <p className="mt-1 text-[10px] text-[#68717b]">{item.mileage.toLocaleString("es-VE")} km · Garantía no activa</p>
                       <p className="mt-1 text-[10px] font-bold text-[#168354]">{item.balance.toLocaleString("es-VE")} puntos disponibles</p>
                     </div>
-                    <button type="button" onClick={() => { setSelectedCustomer(item.customerAddress); setSelectedSale(item.saleAddress); setMileage(item.mileage.toString()); setSaleDetails(null); setReceipt(null); }} className="shrink-0 rounded-lg border border-[#e2e5e8] px-3 py-2 text-[10px] font-bold text-[#424950] hover:border-[#e60012]">{selectedSale === item.saleAddress ? "Seleccionada" : "Seleccionar"}</button>
+                    <button type="button" disabled={Boolean(session)} onClick={() => { setSelectedCustomer(item.customerAddress); setSelectedSale(item.saleAddress); setMileage(item.mileage.toString()); setSaleDetails(null); setReceipt(null); }} className="shrink-0 rounded-lg border border-[#e2e5e8] px-3 py-2 text-[10px] font-bold text-[#424950] hover:border-[#e60012]">{selectedSale === item.saleAddress ? "Seleccionada" : "Seleccionar"}</button>
                   </div>
                 </div>
               ))}
