@@ -1,337 +1,272 @@
-# MotoLedger Trust Layer · Solana Actions & Blinks
+# MotoLedger · Trust Layer, Solana Actions & Blinks
 
-**MotoLedger Trust Layer** extiende MotoLedger para que un cliente pueda reclamar un servicio de fidelización desde cualquier lugar, revisar quién está detrás de la operación y firmar con su propia wallet. Después, el concesionario puede consultar el canje y verificarlo cuando el cliente acuda al taller.
+MotoLedger conecta la fidelización de concesionarios de motocicletas con Solana. Este repositorio reúne el dashboard web, los flujos QR para vincular wallets y canjear servicios, y una capa pública de **Solana Actions/Blinks** que permite iniciar un canje remoto con verificación de identidad y autorización explícita desde la wallet del cliente.
 
-Como punto de partida, el proyecto reutiliza las capacidades que MotoLedger ya ofrece: gestión de concesionarios, clientes, ventas, fidelización Token-2022 y canje de servicios mediante QR. Sobre esa base, este proyecto amplía la experiencia con **Solana Actions y Blinks**, para que el cliente pueda descubrir y abrir una operación de canje desde un enlace compartible, revisar la información de confianza y autorizarla desde su wallet.
-
-La integración incorpora los endpoints de Actions, el mecanismo de descubrimiento `actions.json` y una experiencia **Blink Trust Layer**. Esta capa protege el contexto del canje y solo revela la identidad del cliente, la wallet vinculada, el servicio y los puntos después de verificar criptográficamente la propiedad de la wallet. El programa MotoLedger continúa siendo quien aplica las reglas definitivas durante la ejecución on-chain.
+El objetivo es que el cliente pueda comprobar quién ofrece el beneficio, qué servicio va a canjear y cuántos puntos utilizará antes de firmar. El concesionario conserva el control de la operación y el programa MotoLedger en Solana sigue siendo la autoridad final para las reglas on-chain.
 
 <p align="center">
   <img src="assets/moto-ledger-dashboard.png" alt="Dashboard de MotoLedger" width="100%">
 </p>
 
+<p align="center">
+  <img src="assets/moto-ledger-preview.png" alt="Vista previa de MotoLedger" width="100%">
+</p>
+
 | Recurso | Referencia |
 | --- | --- |
-| Programa Anchor de MotoLedger | [Ver programa en Solana Explorer · Devnet](https://explorer.solana.com/address/64dHKqRTBciEidqLJqCvTWEGWkR1QqyYDZgomMt9AWCj?cluster=devnet) |
-| Proyecto | [neocarvajal/moto-ledger-actions-blinks](https://github.com/neocarvajal/moto-ledger-actions-blinks) |
-| Red de desarrollo | Solana Devnet |
+| Repositorio | [neocarvajal/moto-ledger-actions-blinks](https://github.com/neocarvajal/moto-ledger-actions-blinks) |
+| Programa Anchor | [MotoLedger · Solana Explorer (Devnet)](https://explorer.solana.com/address/64dHKqRTBciEidqLJqCvTWEGWkR1QqyYDZgomMt9AWCj?cluster=devnet) |
+| Red de referencia | Solana Devnet |
 
----
+## Funcionalidades
 
-## 1. Alcance del proyecto
+### Dashboard y fidelización
 
-Construir una integración funcional de **Solana Actions y Blinks** conectada con el programa real de MotoLedger.
+- Gestión de concesionarios, clientes, motos, ventas y servicios.
+- Programa de fidelización basado en **Token-2022**.
+- Catálogo de servicios y canje de puntos.
+- Consulta de cuentas y recibos on-chain.
+- Integración de metadata e imágenes mediante IPFS/Pinata.
 
-La demostración principal será un cliente que reclama un servicio con puntos Token-2022 sin tener que estar físicamente en el concesionario. Antes de firmar, la página presenta una capa de confianza con los datos del concesionario, la identidad del cliente asociada a la wallet y el detalle exacto del canje.
+### Vinculación de wallet mediante QR
 
-La integración articula los siguientes componentes de Solana Actions y Blinks:
+El concesionario selecciona un cliente ya registrado y crea una solicitud temporal. El cliente abre el enlace desde su teléfono, conecta su wallet y participa en la firma de una transacción preparada por el concesionario.
 
-| Concepto | Cómo se aplica en MotoLedger |
+- Sesiones temporales con expiración de cinco minutos.
+- El concesionario autoriza primero la transacción; el cliente revisa y firma desde su wallet.
+- El servidor comprueba que la transacción firmada conserva exactamente el mismo mensaje y la firma original del concesionario.
+- La vinculación no se completa por el simple hecho de abrir el QR: requiere la firma del cliente y el flujo de confirmación correspondiente.
+- Validación para impedir que dos clientes con ventas en el mismo concesionario compartan la misma wallet. La misma wallet puede estar asociada a clientes de concesionarios distintos.
+- La firma de vinculación no transfiere puntos ni ejecuta un canje.
+
+Ruta de la experiencia: `/vincular-wallet/[token]`.
+
+### Canje de servicios mediante QR
+
+El dashboard crea una solicitud de canje asociada a un cliente, concesionario, wallet, servicio, mint y cantidad de puntos.
+
+- Sesión temporal de cinco minutos almacenada en Upstash Redis.
+- Verificación de que la wallet conectada es la vinculada al cliente.
+- El cliente firma un mensaje de verificación sin comisión antes de continuar.
+- El concesionario prepara y autoriza la transacción; la firma del cliente es un paso separado.
+- El backend verifica que la transacción firmada por el cliente contiene el mismo mensaje y conserva la firma del concesionario.
+- Estados controlados para evitar sustituir la intención, publicar otra transacción o reutilizar una firma.
+- Validación on-chain de las cuentas y condiciones del canje.
+
+Ruta de la experiencia: `/canjear-servicio/[token]`.
+
+### MotoLedger Trust Layer · Solana Actions/Blinks
+
+Un canje puede compartirse como enlace y abrirse desde una experiencia Blink compatible.
+
+- Endpoint Action con soporte CORS y metadatos públicos genéricos.
+- Descubrimiento mediante `/actions.json`.
+- Página Trust Layer en `/blink/[token]`.
+- Antes de verificar la wallet, la página no revela identidad, servicio, saldo ni detalles privados del canje.
+- El cliente conecta la wallet vinculada y firma un desafío de un solo uso.
+- El servidor consume el desafío, verifica la firma Ed25519 y vuelve a validar la intención contra Solana.
+- Después de verificar, la Trust Layer muestra el contexto necesario: concesionario, cliente con identificador enmascarado, wallet, servicio, puntos, kilometraje y red.
+- Se emite un token de acceso temporal para recuperar los datos privados y autorizar la Action.
+- El POST de la Action consume ese acceso de un solo uso, valida que la wallet coincide con la del cliente y vuelve a comprobar las cuentas on-chain.
+- La Action devuelve la transacción autorizada por el concesionario y pendiente de la firma del cliente.
+
+La firma del desafío solo demuestra el control de la wallet: **no mueve fondos, no quema puntos y no autoriza el canje**. El cliente debe revisar y firmar la transacción por separado.
+
+## Flujo de confianza y autorización
+
+1. El concesionario crea la solicitud desde el dashboard y autoriza la operación.
+2. El cliente abre el enlace QR o Blink.
+3. La vista pública presenta únicamente información genérica.
+4. El cliente conecta la wallet vinculada al registro del cliente en ese concesionario.
+5. La API emite un desafío temporal de un solo uso.
+6. El cliente firma el mensaje de verificación sin pagar comisión.
+7. El servidor consume el desafío, verifica criptográficamente la firma y consulta de nuevo las cuentas de MotoLedger.
+8. La Trust Layer revela los datos mínimos para reconocer la operación y emite un acceso temporal.
+9. La Action valida la wallet, consume el acceso y revalida la intención on-chain.
+10. La wallet presenta la transacción autorizada por el concesionario; el cliente decide si la firma.
+11. El programa Anchor aplica las reglas definitivas y registra el resultado on-chain.
+12. El dashboard puede consultar el recibo para verificar el canje.
+
+## Canje y prestación del servicio: no son lo mismo
+
+El canje de puntos y la prestación física del servicio son eventos diferentes:
+
+- **Canje:** el cliente autoriza la operación y MotoLedger registra el uso de puntos en Solana.
+- **Atención en el taller:** el cliente acude al concesionario y el personal realiza el servicio.
+- **Validación del concesionario:** el personal consulta el recibo y confirma la atención mediante el flujo administrativo correspondiente.
+
+Una transacción confirmada demuestra que el canje se registró on-chain. **No demuestra por sí sola que el trabajo mecánico se haya realizado.** La interfaz y los estados del sistema deben mantener esa distinción.
+
+## Arquitectura
+
+| Capa | Responsabilidad |
 | --- | --- |
-| **Solana Action** | API HTTP: GET publica metadatos públicos sin datos personales; POST entrega la transacción preparada y parcialmente firmada por el owner después de comprobar el acceso de la wallet verificada. |
-| **Blink** | Experiencia visual que protege los datos privados hasta verificar la wallet y luego presenta el contexto y el botón para iniciar el canje. |
-| **Descubrimiento** | actions.json relaciona la página Blink con el endpoint de la Action. |
-| **Wallet y firma** | El cliente conecta la wallet vinculada, firma un mensaje de verificación y, por separado, firma la transacción de canje en su propia wallet. El servidor no guarda claves privadas. |
-| **Programa Solana** | Anchor valida las cuentas, las relaciones y las condiciones del canje; Token-2022 gestiona los puntos. |
-| **PDA y recibo** | El canje se relaciona con las cuentas de MotoLedger y puede verificarse on-chain mediante su recibo. |
+| Next.js / React | Dashboard, páginas QR, Blink y experiencia de wallet. |
+| Solana Actions API | Metadatos públicos, verificación de wallet y entrega de transacciones para Blinks. |
+| Trust Layer | Separa los datos públicos de los datos privados y presenta el contexto después de verificar la wallet. |
+| Upstash Redis | Almacena sesiones temporales, desafíos y accesos de verificación con expiración. |
+| `@solana/kit` | Conexión RPC, decodificación y preparación/validación de transacciones. |
+| Codama | Cliente TypeScript generado para interactuar con el programa Anchor. |
+| Anchor / Solana | Fuente de verdad de las cuentas, relaciones y reglas de negocio. |
+| Token-2022 | Mint y saldos del token de fidelización. |
+| Pinata / IPFS | Almacenamiento y resolución de metadata e imágenes. |
 
-La operación elegida es el **canje remoto de puntos por un servicio del concesionario**. No se utiliza el ejemplo de venta de café del material de referencia: se aplica el mismo patrón técnico de Actions a una operación real del dominio MotoLedger.
+### Estructura relevante
 
-## 2. El problema que resuelve
+```text
+app/
+├── actions.json/                         # Descubrimiento de Actions
+├── api/
+│   ├── actions/service-redemption/       # Action GET/POST y verificación
+│   ├── service-redemption/               # Sesiones, preparación y firma QR
+│   ├── wallet-link/                      # Solicitudes de vinculación de wallet
+│   └── ipfs/                             # Metadata y carga a IPFS
+├── blink/[token]/                        # Blink Trust Layer
+├── canjear-servicio/[token]/             # Experiencia QR de canje
+├── vincular-wallet/[token]/              # Experiencia QR de vinculación
+├── components/                           # Dashboard y componentes de interfaz
+└── lib/
+    ├── moto-ledger/                       # Cliente Codama y tipos generados
+    ├── service-redemption-store.ts        # Sesiones de canje
+    ├── service-redemption-chain-validation.ts
+    ├── wallet-link-store.ts               # Sesiones de vinculación
+    └── wallet-link-validation.ts          # Unicidad de wallet por concesionario
 
-Actualmente, el dashboard permite al concesionario iniciar una solicitud de canje y mostrar un QR al cliente en el mostrador. El cliente escanea el QR, conecta la wallet vinculada y autoriza la operación.
+programs/registro/src/lib.rs              # Programa Anchor
+tests/moto-ledger/                         # Pruebas del proyecto
+agente/                                    # Agente auxiliar e integración MotoLedger
+assets/                                    # Capturas y demostraciones
+```
 
-Con el Blink, el concesionario podrá compartir un enlace del beneficio. El cliente podrá abrirlo desde WhatsApp, redes sociales u otro canal, revisar la información y reclamarlo sin acudir primero al establecimiento.
+## Seguridad y privacidad
 
-**El canje y la prestación del servicio son momentos distintos:**
+- Los parámetros enviados por el navegador se consideran datos no confiables.
+- La identidad y las relaciones cliente/concesionario/wallet se contrastan con las cuentas on-chain; no se confía en nombres o direcciones declarados por el cliente.
+- El endpoint público GET no debe exponer nombre, identificación, wallet, servicio, kilometraje, saldo ni intención privada del cliente.
+- La cédula se muestra enmascarada en la Trust Layer. No se deben publicar teléfonos ni datos personales innecesarios.
+- Los desafíos de wallet son de un solo uso y tienen expiración.
+- Los tokens de acceso son temporales y se consumen al autorizar el POST de la Action.
+- Las sesiones QR expiran a los cinco minutos.
+- La transacción del cliente debe corresponder exactamente al mensaje autorizado por el concesionario.
+- El servidor no solicita ni almacena frases semilla o claves privadas.
+- La verificación del servidor no sustituye las validaciones del programa Anchor durante la ejecución.
 
-1. El cliente reclama el beneficio y autoriza el uso de sus puntos.
-2. MotoLedger registra y permite verificar el canje.
-3. Cuando el cliente visita el taller, el personal consulta ese registro y comprueba que corresponde al concesionario y al cliente.
-4. El concesionario confirma la atención del servicio mediante el flujo administrativo definido para ello.
+**Nota sobre enlaces compartidos:** el flujo Blink utiliza un comprobante temporal en la URL para que la Action pueda autorizar el POST. Como cualquier credencial incluida en una URL, debe tratarse como dato sensible y evitarse su exposición en capturas, registros, analítica o enlaces reenviados. Su vigencia y uso están limitados por el mecanismo de acceso temporal.
 
-Una transacción confirmada demuestra que se ejecutó la operación on-chain; por sí sola no demuestra que el mecánico haya prestado físicamente el servicio. La interfaz y los estados deben conservar esa diferencia.
+## Stack tecnológico
 
-## 3. MotoLedger Trust Layer: información antes de firmar
+- Next.js 16
+- React 19
+- TypeScript
+- Solana Kit (`@solana/kit`)
+- Solana Wallet Standard
+- Anchor
+- Codama-generated TypeScript client
+- SPL Token-2022
+- Upstash Redis
+- Pinata / IPFS
+- Tailwind CSS
+- Vitest
 
-La página Blink debe permitir que el cliente compruebe el contexto de la operación antes de autorizarla, sin publicar previamente sus datos personales.
-
-### Identidad del concesionario
-
-- Nombre comercial registrado.
-- Dirección pública de la cuenta del concesionario.
-- Wallet owner asociada y estado de autorización.
-- Programa de fidelización y mint Token-2022 correspondiente.
-- Estado del catálogo y del servicio que se ofrece.
-
-### Identidad del cliente
-
-- Nombre del cliente registrado en MotoLedger.
-- Identificador de cliente.
-- Wallet conectada y wallet vinculada en la cuenta de MotoLedger.
-- Moto o venta relacionada cuando sea necesaria para validar la elegibilidad.
-- Puntos disponibles y costo del servicio.
-
-### Detalle de la operación
-
-- Nombre y descripción del servicio.
-- Cantidad exacta de puntos que se utilizarán.
-- Mint del token de fidelización.
-- Concesionario al que pertenece el beneficio.
-- Resultado esperado: canje registrado, pendiente de utilización en el taller.
-
-> **Privacidad:** no se deben exponer cédulas completas, teléfonos, datos privados ni información de otros clientes en metadatos públicos de una Action. La identidad debe verificarse contra las cuentas de MotoLedger; la página solo debe mostrar los campos mínimos necesarios. Las direcciones de wallet pueden abreviarse visualmente, conservando una forma de inspeccionarlas completas.
-
-La etiqueta «Verificado» solo debe mostrarse cuando el servidor haya contrastado las cuentas y relaciones con la información on-chain. Un nombre recibido como parámetro de URL o enviado por el navegador no es una prueba de identidad.
-
-### Verificación de wallet y acceso privado
-
-El acceso se divide en dos niveles:
-
-1. **Vista pública:** el GET de la Action devuelve únicamente metadatos genéricos, red y estado de disponibilidad. No devuelve nombre, identificación, wallet del cliente, servicio, kilometraje, puntos ni la transacción preparada.
-2. **Vista privada:** después de conectar una wallet, el servidor comprueba que la dirección corresponde a la wallet vinculada al cliente registrado en ese concesionario. Emite un desafío de un solo uso; el cliente firma un mensaje sin transacción ni comisión. El servidor verifica la firma Ed25519, vuelve a consultar las cuentas on-chain y entrega un token de acceso temporal para los datos privados.
-
-El token temporal se utiliza para recuperar los datos protegidos y para autorizar la solicitud de la transacción a través de la Action. Conocer la dirección pública de una wallet o enviar esa dirección en un POST no sustituye la prueba de control de la clave privada.
-
-La firma del mensaje de verificación **no mueve fondos ni quema puntos**. La firma de la transacción de canje es una autorización separada y posterior.
-
-## 4. Flujo funcional previsto
-
-~~~mermaid
-sequenceDiagram
-    actor Cliente
-    participant Blink as Blink / Trust Layer
-    participant API as Solana Actions API
-    participant Solana as MotoLedger en Solana
-    participant Wallet as Wallet del cliente
-    participant Dashboard as Dashboard del concesionario
-
-    Cliente->>Blink: Abre enlace compartido
-    Blink->>API: GET metadatos públicos
-    API-->>Blink: Metadatos genéricos sin datos del cliente
-    Cliente->>Blink: Conecta wallet
-    Blink->>API: Solicita desafío para la wallet
-    API->>Solana: Comprueba la vinculación on-chain
-    API-->>Blink: Desafío de un solo uso
-    Blink->>Wallet: Solicita firma de mensaje sin comisión
-    Wallet-->>Blink: Firma del desafío
-    Blink->>API: Envía firma para verificación
-    API->>Solana: Revalida cliente, concesionario y servicio
-    API-->>Blink: Contexto privado + acceso temporal
-    Blink->>API: POST Action con wallet y acceso temporal
-    API->>Solana: Revalida elegibilidad y transacción preparada
-    Solana-->>API: Datos actuales para preparar la operación
-    API-->>Blink: Transacción preparada, pendiente de firma del cliente
-    Blink->>Wallet: Solicita revisión y firma
-    Wallet-->>Solana: Envía la transacción firmada
-    Solana-->>Blink: Confirmación / firma
-    Dashboard->>Solana: Consulta el recibo del canje
-    Solana-->>Dashboard: Registro verificable
-~~~
-
-### Responsabilidad de cada parte
-
-- **GET:** describe la Action y publica metadatos genéricos. No devuelve datos personales ni el detalle privado del canje.
-- **Verificación de wallet:** emite un desafío de un solo uso y comprueba la firma del mensaje antes de liberar los datos privados.
-- **POST:** exige el acceso temporal emitido tras la verificación, vuelve a comprobar la elegibilidad y devuelve la transacción preparada sin la firma del cliente.
-- **Wallet:** presenta la transacción al cliente y aporta la firma. El cliente puede rechazarla.
-- **Programa Anchor:** vuelve a validar las condiciones críticas durante la ejecución. La validación del servidor no sustituye las restricciones on-chain.
-- **Dashboard:** consulta los recibos y permite al concesionario verificar el canje cuando el cliente acude al taller.
-
-El endpoint no debe recibir ni almacenar frases semilla o claves privadas.
-
-## 5. Estado actual del repositorio
-
-El repositorio parte de la aplicación MotoLedger y del flujo de canje por QR. La primera capa de Actions/Blinks ya está añadida sobre esa base. Todavía no debe considerarse un flujo remoto completo: la preparación inicial de la transacción depende del estado de la sesión que hoy inicia el flujo QR.
-
-### Componentes existentes
-
-| Componente | Estado y responsabilidad |
-| --- | --- |
-| Dashboard de concesionario | Aplicación Next.js que consulta y administra datos de MotoLedger. |
-| Módulo de canje de servicios | Selecciona cliente, venta, servicio, puntos y kilometraje; prepara el flujo de canje. |
-| QR de canje | Abre /canjear-servicio/[token] para que el cliente conecte su wallet y revise la operación. |
-| Sesión temporal | app/lib/service-redemption-store.ts utiliza Upstash Redis con una vigencia de cinco minutos y transiciones de estado controladas. |
-| Validación on-chain | app/lib/service-redemption-chain-validation.ts contrasta el owner, el concesionario, el cliente, la wallet vinculada, el mint y el servicio activo del catálogo. |
-| Firma del cliente | app/canjear-servicio/[token]/service-redemption-client.tsx verifica la intención y solicita la firma a la wallet vinculada. |
-| Verificación del recibo | La página consulta la PDA del recibo de canje para comprobar que coincide con la solicitud. |
-| Cliente Codama | app/lib/moto-ledger/ contiene los clientes y tipos generados para interactuar con el programa. |
-
-### Integración Actions/Blinks
-
-| Componente | Estado |
-| --- | --- |
-| Endpoint Action GET | Implementado. Publica metadatos genéricos y no expone datos del cliente ni detalles privados del canje. |
-| Endpoint Action POST | Entrega la transacción preparada y parcialmente firmada por el owner. Exige el token temporal emitido tras la prueba de propiedad de wallet, comprueba la firma del concesionario y vuelve a validar la intención on-chain. |
-| Verificación privada de wallet | Desafío de un solo uso firmado sin transacción; el servidor verifica la firma y emite un acceso temporal para los datos protegidos. |
-| `actions.json` | Implementado en `/actions.json` para mapear las páginas de canje a la API Action. |
-| Página Blink Trust Layer | Implementada en `/blink/[token]`. Antes de verificar muestra solo información genérica; después de la prueba de wallet presenta concesionario, cliente con identificación enmascarada, wallet, servicio y puntos. |
-| Preparación remota desde el dashboard | Pendiente. El owner debe poder autorizar la transacción antes de compartir el enlace, sin requerir que el cliente abra primero el QR. |
-| Callback y verificación del envío desde Blink | Pendiente. Debe registrar la firma enviada por la wallet y verificar la PDA del recibo para sincronizar el dashboard. |
-| Módulo de canjes | El historial existente consulta recibos on-chain; falta integrar explícitamente el origen Blink y su seguimiento. |
-
-## 6. Validaciones de seguridad
-
-La Action debe tratar todos los datos que llegan del navegador como entrada no confiable. Antes de construir la transacción, debe consultar las cuentas reales del programa.
-
-Como mínimo, la validación debe comprobar:
-
-1. Que la cuenta del concesionario existe y pertenece al programa esperado.
-2. Que el owner que administra el concesionario coincide con la autoridad registrada.
-3. Que la cuenta del cliente existe y corresponde al concesionario/owner esperado.
-4. Que la PDA de wallet vinculada relaciona al cliente con la wallet que intenta firmar.
-5. Que el programa de fidelización y el mint Token-2022 corresponden al concesionario.
-6. Que el catálogo pertenece al concesionario y el servicio está activo.
-7. Que el costo de puntos enviado al cliente coincide con el valor actual del catálogo.
-8. Que el cliente cumple las condiciones del canje y dispone del saldo necesario.
-9. Que la transacción contiene únicamente las instrucciones y cuentas previstas para esa operación.
-10. Que el programa Anchor vuelve a validar las condiciones críticas al ejecutar la transacción.
-
-Los mensajes de error deben distinguir, al menos, cliente inexistente, wallet no vinculada, concesionario incorrecto, servicio inactivo, puntos insuficientes, canje duplicado y sesión expirada.
-
-**No basta con mostrar los datos correctos en pantalla.** El contenido que ve el cliente debe corresponder a la misma intención y a las mismas cuentas que se incluyen en la transacción que firma.
-
-## 7. Instalación y ejecución local
-
-### Requisitos
+## Requisitos
 
 - Node.js 24 o superior.
 - npm.
-- Git.
 - Una wallet compatible con Solana Wallet Standard.
-- SOL de Devnet para las pruebas que requieran enviar transacciones.
-- Una instancia de Upstash Redis para el flujo de sesiones QR existente.
+- SOL en el cluster elegido para las operaciones que requieran comisión.
+- Una instancia de Upstash Redis para los flujos QR y sesiones temporales.
 
-### Clonar e instalar
+## Configuración local
 
-~~~bash
+Clona el repositorio e instala dependencias:
+
+```bash
 git clone https://github.com/neocarvajal/moto-ledger-actions-blinks.git
 cd moto-ledger-actions-blinks
 npm install
-~~~
+```
 
-### Variables de entorno
+Crea `.env.local` en la raíz del proyecto:
 
-Crea .env.local en la raíz del proyecto. No subas este archivo al repositorio.
-
-El flujo QR existente necesita:
-
-~~~dotenv
+```dotenv
 UPSTASH_REDIS_REST_URL=https://<tu-instancia>.upstash.io
 UPSTASH_REDIS_REST_TOKEN=<tu-token-privado>
-~~~
-
-La configuración de NEXT_PUBLIC_APP_URL puede utilizarse para declarar el origen público permitido durante desarrollo, según next.config.ts:
-
-~~~dotenv
 NEXT_PUBLIC_APP_URL=http://localhost:3000
-~~~
+```
 
-El cliente Solana define endpoints por cluster en app/lib/solana-client.ts. Devnet utiliza por defecto https://api.devnet.solana.com; no se requiere una clave privada en el servidor para firmar las transacciones del cliente.
+- `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN` son necesarios para crear y consultar sesiones QR, desafíos y accesos temporales.
+- `NEXT_PUBLIC_APP_URL` define el origen público de la aplicación cuando la configuración del proyecto lo utiliza.
+- El cliente Solana usa los RPC definidos en `app/lib/solana-client.ts`; Devnet utiliza el RPC público de Solana por defecto.
+- Configura las credenciales de Pinata únicamente si vas a utilizar las funciones de carga de metadata/IPFS.
+- Nunca subas `.env.local`, tokens de Upstash, claves API ni secretos al repositorio.
 
-Cuando se incorpore la API pública de Actions, sus variables específicas (si las necesita el despliegue) se documentarán aquí junto con su uso. No se deben inventar ni reutilizar variables de otros proyectos.
+Inicia el entorno:
 
-### Ejecutar
-
-~~~bash
+```bash
 npm run dev
-~~~
+```
 
 Abre [http://localhost:3000](http://localhost:3000).
 
-### Comprobaciones del proyecto
+## Comandos
 
-~~~bash
-npm run typecheck
-npm run lint
-npm run test
-npm run build
-npm run ci
-~~~
+```bash
+npm run dev             # Desarrollo
+npm run build           # Build de producción
+npm run start           # Servidor de producción
+npm run typecheck       # TypeScript
+npm run lint            # ESLint
+npm run test            # Suite Vitest
+npm run test:devnet     # Prueba de integración contra Devnet
+npm run format:check    # Verificación Prettier
+npm run ci              # Build + typecheck + lint + formato + tests
+```
 
-La prueba de integración Devnet disponible se ejecuta con:
+La prueba `test:devnet` requiere cuentas y configuración válidas en Devnet. Un build o una prueba unitaria no sustituyen una prueba funcional de conexión de wallet, firma, envío y confirmación de una transacción real.
 
-~~~bash
-npm run test:devnet
-~~~
+## Verificación funcional recomendada
 
-Esta última prueba requiere que la configuración y las cuentas de Devnet correspondan al escenario de integración. No equivale a una prueba unitaria simulada.
+Al probar los flujos completos, comprobar como mínimo:
 
-## 8. Evidencias de funcionamiento
+### Vinculación de wallet
 
-La documentación y las capturas deben distinguir entre una prueba local y una operación realmente ejecutada en Solana Devnet.
+- Solicitud creada desde un cliente registrado en el concesionario correcto.
+- El QR muestra el tiempo restante y expira al cumplirse cinco minutos.
+- El cliente conecta una wallet y firma la transacción preparada por el concesionario.
+- Una wallet ya asignada a otro cliente con ventas en el mismo concesionario es rechazada.
+- Una wallet perteneciente a un cliente de otro concesionario no se bloquea por esa regla de unicidad.
+- La vinculación solo se considera completada cuando la operación se confirma según el flujo.
 
-| Evidencia | Qué debe demostrar |
-| --- | --- |
-| **Action GET** | Respuesta HTTP con metadatos públicos genéricos, sin identidad ni datos privados del cliente. |
-| **Action POST** | Respuesta con la transacción preparada, solo después de verificar la wallet y presentar el acceso temporal. |
-| **Descubrimiento** | actions.json relaciona la URL Blink con su endpoint Action. |
-| **Blink / Trust Layer** | Antes de conectar, solo muestra información genérica; después de verificar la firma del mensaje, muestra concesionario, cliente, servicio, puntos y wallet. |
-| **Firma de wallet** | La wallet firma primero el mensaje de verificación y, en un paso separado, revisa y firma la transacción de canje. |
-| **Devnet Explorer** | Firma confirmada, programa correcto y resultado exitoso. |
-| **Estado antes/después** | Saldo Token-2022 y recibo de canje contrastados con las cuentas de MotoLedger. |
-| **Caso negativo** | Cliente inexistente, wallet distinta/no vinculada o servicio no disponible; la API rechaza la operación y no se produce un canje. |
-| **Verificación en el concesionario** | El dashboard encuentra el recibo y puede comprobar que pertenece al cliente y al concesionario correctos. |
+### Canje QR y Blink
 
-### Cómo documentar los resultados
+- La vista pública no expone datos personales ni detalles privados.
+- Una wallet distinta de la vinculada no puede verificar ni continuar.
+- El desafío expira y no puede reutilizarse.
+- La firma de verificación no genera una transacción ni quema puntos.
+- La Trust Layer muestra el contexto privado solo después de una verificación correcta.
+- La Action rechaza tokens vencidos, consumidos o pertenecientes a otra wallet.
+- La transacción que firma el cliente conserva exactamente el mensaje y la firma del concesionario.
+- La operación confirmada corresponde al programa, mint, cliente, servicio y concesionario esperados.
+- El dashboard puede consultar el recibo on-chain.
+- El canje no se confunde con la prestación física del servicio.
 
-Para cada escenario, registrar:
+## Estado de validación
 
-- Fecha y cluster.
-- URL o endpoint probado.
-- Parámetros no sensibles utilizados.
-- Código HTTP o resultado de la wallet.
-- Mensaje devuelto por la aplicación.
-- Firma de transacción, si hubo envío.
-- Enlace a Solana Explorer.
-- Estado on-chain consultado antes y después.
+En el último ciclo de cambios de la Trust Layer, el usuario ejecutó `npm run lint` y `npm run build` y reportó que ambos finalizaron **sin errores**. Esto valida lint y compilación en ese momento; no implica que todos los escenarios de wallet, Actions, QR y transacciones hayan sido probados end-to-end.
 
-No se debe presentar una respuesta de prueba unitaria, una transacción simulada o una transacción sin confirmar como una operación real de Devnet.
+## Decisiones y límites del proyecto
 
-### Escenario de cliente inexistente
-
-La API debe rechazar una solicitud cuya cuenta de cliente no exista o no corresponda al concesionario. La página no debe inventar nombre, wallet, puntos ni historial. La evidencia debe mostrar el rechazo y confirmar que no se creó un recibo de canje.
-
-### Escenario de wallet no vinculada
-
-Conectar una wallet diferente de la registrada para el cliente no debe habilitar el canje. La Action debe rechazar el POST o impedir que se prepare una transacción válida para esa wallet.
-
-## 9. Arquitectura y estructura relevante
-
-~~~text
-app/
-├── api/
-│   ├── service-redemption/       # Sesiones temporales del canje QR existente
-│   ├── wallet-link/              # Enlace de wallet de clientes
-│   └── ipfs/                     # Integración de metadata/IPFS
-├── canjear-servicio/[token]/     # Experiencia actual de canje mediante QR
-├── components/
-│   └── dashboard/                # Gestión de clientes, fidelización y canjes
-└── lib/
-    ├── moto-ledger/              # Cliente Codama, PDAs y tipos generados
-    ├── service-redemption-store.ts
-    └── service-redemption-chain-validation.ts
-
-tests/
-└── moto-ledger/                  # Pruebas del proyecto MotoLedger
-~~~
-
-La estructura de Actions/Blinks se añadirá manteniendo separadas la API HTTP, la presentación Blink y las funciones compartidas de validación. El objetivo es reutilizar las validaciones y builders existentes, no duplicar las reglas de negocio.
-
-## 10. Alcance y decisiones del proyecto
-
-- La red de demostración es Solana Devnet.
-- El programa Anchor existente de MotoLedger sigue siendo la fuente de verdad para las cuentas de concesionarios, clientes, wallets vinculadas, catálogo y recibos.
+- El programa MotoLedger en Solana es la autoridad para las reglas y el estado on-chain.
 - Token-2022 representa los puntos de fidelización.
-- El cliente firma con su propia wallet; el servidor no custodia fondos ni claves privadas.
-- La información personal se limita a lo estrictamente necesario para que el cliente reconozca su operación.
-- El recibo on-chain demuestra el canje, no la prestación física del servicio.
-- El dashboard debe poder consultar el canje para que el concesionario lo valide al atender al cliente.
-- Los resultados de pruebas locales y las evidencias de Devnet se documentan por separado.
+- El cliente siempre utiliza su propia wallet para firmar.
+- La firma del mensaje de verificación es independiente de la firma de la transacción.
+- Los datos privados se revelan solo después de verificar la propiedad de la wallet vinculada.
+- El backend administra sesiones temporales, pero no custodia las claves del usuario.
+- Un recibo on-chain acredita el canje, no la ejecución material del servicio.
 
 ## Referencias
 
-- [Documentación oficial de Solana Actions](https://solana.com/docs/tools/actions)
+- [Solana Actions documentation](https://solana.com/docs/tools/actions)
 - [Solana Actions specification](https://github.com/solana-developers/solana-actions)
-- [Programa MotoLedger en Solana Explorer · Devnet](https://explorer.solana.com/address/64dHKqRTBciEidqLJqCvTWEGWkR1QqyYDZgomMt9AWCj?cluster=devnet)
+- [Solana Explorer · Programa MotoLedger (Devnet)](https://explorer.solana.com/address/64dHKqRTBciEidqLJqCvTWEGWkR1QqyYDZgomMt9AWCj?cluster=devnet)
 - [Repositorio MotoLedger Actions & Blinks](https://github.com/neocarvajal/moto-ledger-actions-blinks)
