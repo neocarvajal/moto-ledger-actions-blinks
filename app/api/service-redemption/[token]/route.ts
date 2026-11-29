@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getServiceRedemptionSession, updateServiceRedemptionSession, isServiceRedemptionAccessTokenValid } from "../../../lib/service-redemption-store";
+import { getServiceRedemptionSession, updateServiceRedemptionSession, isServiceRedemptionAccessTokenValid, isServiceRedemptionOwnerTokenValid } from "../../../lib/service-redemption-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,7 +10,9 @@ export async function GET(_request: Request, context: { params: Promise<{ token:
     const session = await getServiceRedemptionSession(token);
     if (!session) return NextResponse.json({ error: "La solicitud expiró o ya no existe." }, { status: 404 });
     const accessToken = _request.headers.get("x-wallet-verification");
-    const authorized = await isServiceRedemptionAccessTokenValid(token, session.walletAddress, accessToken);
+    const ownerToken = _request.headers.get("x-owner-verification");
+    const authorized = await isServiceRedemptionAccessTokenValid(token, session.walletAddress, accessToken) ||
+      await isServiceRedemptionOwnerTokenValid(token, ownerToken);
     if (!authorized) {
       return NextResponse.json(
         { walletRequired: true, status: session.status, cluster: session.cluster, expiresAt: session.expiresAt },
@@ -26,6 +28,9 @@ export async function GET(_request: Request, context: { params: Promise<{ token:
 export async function DELETE(_request: Request, context: { params: Promise<{ token: string }> }) {
   try {
     const { token } = await context.params;
+    if (!(await isServiceRedemptionOwnerTokenValid(token, _request.headers.get("x-owner-verification")))) {
+      return NextResponse.json({ error: "Solo el concesionario que creó el enlace puede cancelarlo." }, { status: 403 });
+    }
     const updated = await updateServiceRedemptionSession(token, (session) => {
       if (session.status === "signed" || session.status === "completed") {
         throw new Error("El cliente ya firmó. No se puede cancelar desde el QR.");
