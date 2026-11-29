@@ -2,13 +2,20 @@
 
 import {
   createContext,
-  useContext,
   useCallback,
-  useSyncExternalStore,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
   type ReactNode,
 } from "react";
 import type { ClusterMoniker } from "../lib/solana-client";
-import { CLUSTERS } from "../lib/solana-client";
+import {
+  CLUSTERS,
+  clusterFromRpcUrl,
+  getDeclaredRpcUrl,
+  resolveDeclaredCluster,
+} from "../lib/solana-client";
 import { getExplorerUrl } from "../lib/explorer";
 
 type ClusterContextValue = {
@@ -19,57 +26,28 @@ type ClusterContextValue = {
 
 const ClusterContext = createContext<ClusterContextValue | null>(null);
 
-const STORAGE_KEY = "solana-cluster";
-const CLUSTER_EVENT = "cluster-change";
-let memoryCluster: ClusterMoniker = "devnet";
-
-function readStoredCluster(): ClusterMoniker {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored === null) {
-      return memoryCluster;
-    }
-    if (CLUSTERS.includes(stored as ClusterMoniker)) {
-      memoryCluster = stored as ClusterMoniker;
-    } else {
-      memoryCluster = "devnet";
-    }
-  } catch {
-    // localStorage unavailable (e.g. Safari private mode)
-  }
-  return memoryCluster;
-}
-
-function getServerCluster(): ClusterMoniker {
-  return "devnet";
-}
-
-function subscribeCluster(callback: () => void) {
-  window.addEventListener(CLUSTER_EVENT, callback);
-  window.addEventListener("storage", callback);
-  return () => {
-    window.removeEventListener(CLUSTER_EVENT, callback);
-    window.removeEventListener("storage", callback);
-  };
-}
-
 export { CLUSTERS };
 
 export function ClusterProvider({ children }: { children: ReactNode }) {
-  const cluster = useSyncExternalStore(
-    subscribeCluster,
-    readStoredCluster,
-    getServerCluster
+  const [cluster, setClusterState] = useState<ClusterMoniker>(() =>
+    clusterFromRpcUrl(getDeclaredRpcUrl())
   );
+  // El cluster puede ser fijado explícitamente por una sesión on-chain o por
+  // el usuario; en ese caso no debe ser sobrescrito por la detección inicial.
+  const clusterOverridden = useRef(false);
 
-  const setCluster = useCallback((c: ClusterMoniker) => {
-    memoryCluster = c;
-    try {
-      localStorage.setItem(STORAGE_KEY, c);
-    } catch {
-      // localStorage unavailable (e.g. Safari private mode)
-    }
-    window.dispatchEvent(new Event(CLUSTER_EVENT));
+  useEffect(() => {
+    const controller = new AbortController();
+    void resolveDeclaredCluster(controller.signal).then((detected) => {
+      if (clusterOverridden.current) return;
+      setClusterState((current) => (current === detected ? current : detected));
+    });
+    return () => controller.abort();
+  }, []);
+
+  const setCluster = useCallback((next: ClusterMoniker) => {
+    clusterOverridden.current = true;
+    setClusterState(next);
   }, []);
 
   const explorerUrl = useCallback(
