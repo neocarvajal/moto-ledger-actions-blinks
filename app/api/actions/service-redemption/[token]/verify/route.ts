@@ -75,7 +75,7 @@ export async function POST(request: Request, context: { params: Promise<{ token:
     if (!valid) return json({ error: "La wallet no pudo demostrar que controla esta dirección." }, 403);
 
     const chain = createAppClient(session.cluster);
-    const { service } = await validateRedemptionIntentOnChain(chain, session);
+    const { service, services } = await validateRedemptionIntentOnChain(chain, session);
     const dealer = await chain.registro.accounts.concesionario.fetch(
       address(session.concesionario)
     );
@@ -100,6 +100,7 @@ export async function POST(request: Request, context: { params: Promise<{ token:
         redemption: {
           service: service.nombre,
           points: session.puntos,
+          services,
           mileageKm: session.kilometrajeActual,
           mint: session.mint,
           cluster: session.cluster,
