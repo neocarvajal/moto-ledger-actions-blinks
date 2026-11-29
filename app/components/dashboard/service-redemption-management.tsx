@@ -52,7 +52,7 @@ type SelectedSale = Sale & {
 type Service = { id: number; nombre: string; descripcion: string; puntos: bigint; activo: boolean };
 type Opportunity = { customerAddress: string; customerName: string; saleAddress: string; motoAddress: string; model: string; mileage: bigint; warrantyActive: boolean; wallet: string | null; balance: bigint };
 type RedemptionSession = { token: string; ownerToken: string; url: string; expiresAt: number; idCanje: string; status?: string };
-type Receipt = { signature: string | null; address: string; points: bigint };
+type Receipt = { signature: string; address: string; points: bigint };
 
 function shortAddress(value: string) {
   return value.length > 18 ? `${value.slice(0, 8)}…${value.slice(-7)}` : value;
@@ -495,7 +495,8 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
                 }
 
                 const signatures = await client.rpc.getSignaturesForAddress(receiptPda, { limit: 1 }).send();
-                const signature = signatures.value[0]?.signature ?? null;
+                const signature = signatures.value[0]?.signature;
+                if (!signature) throw new Error("El recibo existe, pero la firma todavía no está disponible. Se volverá a consultar.");
                 const completed = await fetch(`/api/service-redemption/${session.token}/complete`, {
                   method: "POST",
                   cache: "no-store",
