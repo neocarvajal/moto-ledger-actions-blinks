@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { isRedemptionAddress, getServiceRedemptionSession, consumeServiceRedemptionChallenge, issueServiceRedemptionAccessToken } from "../../../../../lib/service-redemption-store";
 import { createAppClient } from "../../../../../lib/solana-client";
 import { validateRedemptionIntentOnChain } from "../../../../../lib/service-redemption-chain-validation";
+import { deriveToken2022Ata } from "../../../../../lib/moto-ledger/pdas";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -75,7 +76,14 @@ export async function POST(request: Request, context: { params: Promise<{ token:
     if (!valid) return json({ error: "La wallet no pudo demostrar que controla esta dirección." }, 403);
 
     const chain = createAppClient(session.cluster);
-    const { service, services } = await validateRedemptionIntentOnChain(chain, session);
+    const { service, services, mint, wallet } = await validateRedemptionIntentOnChain(chain, session);
+    const [tokenAccount] = await deriveToken2022Ata(address(wallet), address(mint));
+    const tokenAccountInfo = await chain.rpc.getAccountInfo(tokenAccount, { encoding: "base64" }).send();
+    let pointsBalance = "0";
+    if (tokenAccountInfo.value) {
+      const tokenBalance = await chain.rpc.getTokenAccountBalance(tokenAccount).send();
+      pointsBalance = tokenBalance.value.amount;
+    }
     const dealer = await chain.registro.accounts.concesionario.fetch(
       address(session.concesionario)
     );
@@ -101,6 +109,7 @@ export async function POST(request: Request, context: { params: Promise<{ token:
           service: service.nombre,
           points: session.puntos,
           services,
+          pointsBalance,
           selectedServiceId: session.status === "waiting_customer_ready" ? null : session.servicioId,
           mileageKm: session.kilometrajeActual,
           mint: session.mint,
