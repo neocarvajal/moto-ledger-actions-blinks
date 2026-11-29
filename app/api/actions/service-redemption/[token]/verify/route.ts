@@ -1,8 +1,9 @@
 import { createPublicKey, verify as verifySignature } from "node:crypto";
+import { address } from "@solana/kit";
 import { NextResponse } from "next/server";
-import { isRedemptionAddress, getServiceRedemptionSession, consumeServiceRedemptionChallenge } from "../../../../../../lib/service-redemption-store";
-import { createAppClient } from "../../../../../../lib/solana-client";
-import { validateRedemptionIntentOnChain } from "../../../../../../lib/service-redemption-chain-validation";
+import { isRedemptionAddress, getServiceRedemptionSession, consumeServiceRedemptionChallenge } from "../../../../../lib/service-redemption-store";
+import { createAppClient } from "../../../../../lib/solana-client";
+import { validateRedemptionIntentOnChain } from "../../../../../lib/service-redemption-chain-validation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -75,7 +76,7 @@ export async function POST(request: Request, context: { params: Promise<{ token:
     const chain = createAppClient(session.cluster);
     const { service } = await validateRedemptionIntentOnChain(chain, session);
     const dealer = await chain.registro.accounts.concesionario.fetch(
-      (await import("@solana/kit")).address(session.concesionario)
+      address(session.concesionario)
     );
 
     return json({
