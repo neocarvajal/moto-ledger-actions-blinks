@@ -4,7 +4,7 @@ import {
   getBase64Encoder,
   getTransactionDecoder,
 } from "@solana/kit";
-import { getServiceRedemptionSession, isServiceRedemptionAccessTokenValid } from "../../../../lib/service-redemption-store";
+import { getServiceRedemptionSession, consumeServiceRedemptionAccessToken } from "../../../../lib/service-redemption-store";
 import { createAppClient } from "../../../../lib/solana-client";
 import { validateRedemptionIntentOnChain } from "../../../../lib/service-redemption-chain-validation";
 
@@ -101,7 +101,7 @@ export async function POST(
     }
 
     const proof = new URL(request.url).searchParams.get("proof");
-    if (!(await isServiceRedemptionAccessTokenValid(token, body.account, proof))) {
+    if (!(await consumeServiceRedemptionAccessToken(token, body.account, proof))) {
       return json({ error: "Primero verifica la propiedad de esta wallet en MotoLedger Trust Layer." }, 403);
     }
 
