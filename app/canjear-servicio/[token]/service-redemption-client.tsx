@@ -57,16 +57,18 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
   const sessionExpiresAt = session?.expiresAt;
   const sessionWalletAddress = session?.walletAddress;
   const connectedWalletAddress = connected?.account.address;
+  const walletVerificationStale = Boolean(accessToken && connectedWalletAddress !== verifiedWalletAddress);
+  const activeAccessToken = walletVerificationStale ? null : accessToken;
 
   const loadSession = useCallback(async () => {
     const response = await fetch(`/api/service-redemption/${token}`, {
       cache: "no-store",
-      headers: accessToken ? { "x-wallet-verification": accessToken } : {},
+      headers: activeAccessToken ? { "x-wallet-verification": activeAccessToken } : {},
     });
     const payload = (await response.json()) as Session & { error?: string };
     if (!response.ok) throw new Error(payload.error ?? "La solicitud expiró.");
     return payload;
-  }, [token, accessToken]);
+  }, [token, activeAccessToken]);
 
   useEffect(() => {
     let active = true;
@@ -166,9 +168,7 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
   }, [session?.walletRequired, connectedWalletAddress, token, client]);
 
   useEffect(() => {
-    if (!accessToken || connectedWalletAddress === verifiedWalletAddress) return;
-    setAccessToken(null);
-    setVerifiedWalletAddress(null);
+    if (!walletVerificationStale) return;
     verificationRef.current = null;
     readyRequestedRef.current = null;
     let active = true;
@@ -181,7 +181,7 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
         if (active) setSession(null);
       });
     return () => { active = false; };
-  }, [connectedWalletAddress, accessToken, verifiedWalletAddress, token]);
+  }, [connectedWalletAddress, walletVerificationStale, token]);
 
   useEffect(() => {
     if (
@@ -289,7 +289,7 @@ export function ServiceRedemptionClient({ token }: { token: string }) {
   if (loading) return <main className="flex min-h-screen items-center justify-center bg-[#f7f8fa] p-5"><p className="text-sm text-[#68717b]">Consultando solicitud en Solana…</p></main>;
   if (!session) return <main className="flex min-h-screen items-center justify-center bg-[#f7f8fa] p-5"><section className="max-w-md rounded-2xl bg-white p-6 text-sm text-red-700">{error ?? "Solicitud no disponible."}</section></main>;
 
-  if (session.walletRequired) {
+  if (session.walletRequired || walletVerificationStale) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#f7f8fa] p-5">
         <section className="w-full max-w-md rounded-2xl border border-[#e9ebee] bg-white p-6 shadow-sm sm:p-8">
