@@ -4,6 +4,7 @@ export type RedemptionCluster = "devnet" | "testnet" | "mainnet" | "localnet";
 
 export type ServiceRedemptionSession = {
   owner: string;
+  ownerAccessTokenHash: string;
   concesionario: string;
   cliente: string;
   clienteNombre: string;
@@ -77,6 +78,14 @@ export function createServiceRedemptionToken() {
   return randomBytes(32).toString("hex");
 }
 
+export function createServiceRedemptionOwnerToken() {
+  return randomBytes(32).toString("hex");
+}
+
+export function hashServiceRedemptionOwnerToken(token: string) {
+  return createHash("sha256").update(token).digest("hex");
+}
+
 export async function createServiceRedemptionSession(
   token: string,
   input: Omit<ServiceRedemptionSession, "lastValidBlockHeight" | "transaction" | "signedTransaction" | "status" | "createdAt" | "expiresAt">
@@ -120,6 +129,14 @@ export async function getServiceRedemptionSession(token: string) {
   const session = JSON.parse(raw) as ServiceRedemptionSession;
   if (session.expiresAt <= Date.now()) return null;
   return session;
+}
+
+export async function isServiceRedemptionOwnerTokenValid(token: string, ownerToken: string | null) {
+  if (!ownerToken || !/^[a-f0-9]{64}$/.test(ownerToken)) return false;
+  const session = await getServiceRedemptionSession(token);
+  if (!session) return false;
+  const digest = hashServiceRedemptionOwnerToken(ownerToken);
+  return digest === session.ownerAccessTokenHash;
 }
 
 export async function createServiceRedemptionChallenge(token: string, wallet: string, message: string) {
@@ -200,7 +217,7 @@ export async function updateServiceRedemptionSession(
   if (!current) return null;
   const next = update(current);
   const immutableFields: (keyof ServiceRedemptionSession)[] = [
-    "owner", "concesionario", "cliente", "clienteNombre", "clienteCedula",
+    "owner", "ownerAccessTokenHash", "concesionario", "cliente", "clienteNombre", "clienteCedula",
     "walletAddress", "mint", "catalogServices", "kilometrajeActual", "idCanje", "cluster", "createdAt", "expiresAt",
   ];
   if (immutableFields.some((field) => next[field] !== current[field])) {
