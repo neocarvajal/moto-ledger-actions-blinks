@@ -231,6 +231,11 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
   const activeSaleDetails = saleDetails?.address === selectedSaleRecord?.address
     ? saleDetails
     : null;
+  const mileageForWarranty = /^\d+$/.test(mileage) ? BigInt(mileage) : activeSaleDetails?.kilometrajeActual ?? 0n;
+  const effectiveWarrantyActive = Boolean(activeSaleDetails &&
+    activeSaleDetails.garantia.estado === EstadoGarantia.Activa &&
+    BigInt(Math.floor(Date.now() / 1000)) <= activeSaleDetails.garantia.fechaVencimiento &&
+    mileageForWarranty <= activeSaleDetails.garantia.kilometrajeMaximo);
 
   useEffect(() => {
     let active = true;
@@ -608,7 +613,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
         <div className="mt-2 flex flex-wrap justify-between gap-2"><span className="text-[#68717b]">Saldo Token-2022</span><strong className="text-[#252a30]">{balance === null ? "—" : balance.toLocaleString("es-VE") + " puntos"}</strong></div>
         {activeSaleDetails && (
           <>
-            <div className="mt-2 flex flex-wrap justify-between gap-2"><span className="text-[#68717b]">Moto / garantía</span><strong className="text-[#252a30]">{activeSaleDetails.modelo} · {activeSaleDetails.garantia.estado === EstadoGarantia.Activa ? "Activa" : "No activa"}</strong></div>
+            <div className="mt-2 flex flex-wrap justify-between gap-2"><span className="text-[#68717b]">Moto / garantía</span><strong className="text-[#252a30]">{activeSaleDetails.modelo} · {effectiveWarrantyActive ? "Activa" : "No activa"}</strong></div>
             <div className="mt-2 flex flex-wrap justify-between gap-2"><span className="text-[#68717b]">Último kilometraje registrado</span><strong className="text-[#252a30]">{activeSaleDetails.kilometrajeActual.toLocaleString("es-VE")} km</strong></div>
           </>
         )}
