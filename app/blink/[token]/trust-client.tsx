@@ -269,6 +269,7 @@ export function BlinkTrustClient({ token }: { token: string }) {
               </section>
               <section className="rounded-xl border border-[#e9ebee] bg-[#fafbfc] p-4">
                 <h2 className="text-[10px] font-bold tracking-wide text-[#68717b]">TU CATÁLOGO DE SERVICIOS</h2>
+                <p className="mt-2 text-xs font-bold text-[#168354]">Saldo disponible: {BigInt(trust.redemption.pointsBalance).toLocaleString("es-VE")} puntos</p>
                 <p className="mt-2 text-xs leading-relaxed text-[#68717b]">Elige el servicio que deseas canjear. Los puntos se descuentan únicamente cuando firmes y la transacción se confirme en Solana.</p>
                 <div className="mt-3 space-y-2">
                   {trust.redemption.services.map((service) => (
@@ -279,8 +280,8 @@ export function BlinkTrustClient({ token }: { token: string }) {
                           {service.descripcion && <p className="mt-1 text-[10px] text-[#68717b]">{service.descripcion}</p>}
                           <p className="mt-2 text-xs font-bold text-[#e60012]">{BigInt(service.puntos).toLocaleString("es-VE")} puntos</p>
                         </div>
-                        <button type="button" disabled={selectedServiceId !== null || selectingServiceId !== null} onClick={() => void selectService(service.id)} className="shrink-0 rounded-lg bg-[#e60012] px-3 py-2 text-[10px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
-                          {selectedServiceId === service.id ? "Seleccionado" : selectingServiceId === service.id ? "Enviando…" : "Elegir"}
+                        <button type="button" disabled={selectedServiceId !== null || selectingServiceId !== null || BigInt(service.puntos) > BigInt(trust.redemption.pointsBalance)} onClick={() => void selectService(service.id)} className="shrink-0 rounded-lg bg-[#e60012] px-3 py-2 text-[10px] font-bold text-white disabled:cursor-not-allowed disabled:opacity-50">
+                          {selectedServiceId === service.id ? "Seleccionado" : selectingServiceId === service.id ? "Enviando…" : BigInt(service.puntos) > BigInt(trust.redemption.pointsBalance) ? "Puntos insuficientes" : "Elegir"}
                         </button>
                       </div>
                     </div>
