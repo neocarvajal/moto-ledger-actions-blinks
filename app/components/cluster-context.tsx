@@ -5,7 +5,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -19,8 +18,14 @@ import {
 import { getExplorerUrl } from "../lib/explorer";
 
 type ClusterContextValue = {
+  /** Red efectiva: override de sesión on-chain o red declarada por RPC. */
   cluster: ClusterMoniker;
+  /** Red declarada por el RPC/blockchain configurado. */
+  declaredCluster: ClusterMoniker;
+  /** Fija un override temporal (p. ej. sesión Blink con cluster propio). */
   setCluster: (cluster: ClusterMoniker) => void;
+  /** Limpia el override y vuelve a la red declarada por RPC/blockchain. */
+  clearCluster: () => void;
   getExplorerUrl: (path: string) => string;
 };
 
@@ -29,26 +34,27 @@ const ClusterContext = createContext<ClusterContextValue | null>(null);
 export { CLUSTERS };
 
 export function ClusterProvider({ children }: { children: ReactNode }) {
-  const [cluster, setClusterState] = useState<ClusterMoniker>(() =>
-    clusterFromRpcUrl(getDeclaredRpcUrl())
-  );
-  // El cluster puede ser fijado explícitamente por una sesión on-chain o por
-  // el usuario; en ese caso no debe ser sobrescrito por la detección inicial.
-  const clusterOverridden = useRef(false);
+  const initial = clusterFromRpcUrl(getDeclaredRpcUrl());
+  const [declaredCluster, setDeclaredCluster] = useState<ClusterMoniker>(initial);
+  const [overrideCluster, setOverrideCluster] = useState<ClusterMoniker | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     void resolveDeclaredCluster(controller.signal).then((detected) => {
-      if (clusterOverridden.current) return;
-      setClusterState((current) => (current === detected ? current : detected));
+      setDeclaredCluster((current) => (current === detected ? current : detected));
     });
     return () => controller.abort();
   }, []);
 
   const setCluster = useCallback((next: ClusterMoniker) => {
-    clusterOverridden.current = true;
-    setClusterState(next);
+    setOverrideCluster(next);
   }, []);
+
+  const clearCluster = useCallback(() => {
+    setOverrideCluster(null);
+  }, []);
+
+  const cluster = overrideCluster ?? declaredCluster;
 
   const explorerUrl = useCallback(
     (path: string) => getExplorerUrl(path, cluster),
@@ -57,7 +63,7 @@ export function ClusterProvider({ children }: { children: ReactNode }) {
 
   return (
     <ClusterContext.Provider
-      value={{ cluster, setCluster, getExplorerUrl: explorerUrl }}
+      value={{ cluster, declaredCluster, setCluster, clearCluster, getExplorerUrl: explorerUrl }}
     >
       {children}
     </ClusterContext.Provider>

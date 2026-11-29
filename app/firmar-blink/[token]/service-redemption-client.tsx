@@ -39,7 +39,7 @@ function shortAddress(value: string) {
 
 export function BlinkRedemptionClient({ token }: { token: string }) {
   const client = useAppClient();
-  const { cluster, setCluster } = useCluster();
+  const { cluster, setCluster, clearCluster } = useCluster();
   const wallets = useWallets(client);
   const connected = useConnectedWallet(client);
   const { dispatchAsync: connect, isRunning: connecting } = useConnect(client);
@@ -81,8 +81,8 @@ export function BlinkRedemptionClient({ token }: { token: string }) {
     }).catch((cause) => {
       if (active) setError(cause instanceof Error ? cause.message : "No se pudo cargar el canje.");
     }).finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [loadSession, cluster, setCluster]);
+    return () => { active = false; clearCluster(); };
+  }, [loadSession, cluster, setCluster, clearCluster]);
 
   useEffect(() => {
     const transaction = session?.transaction ?? null;

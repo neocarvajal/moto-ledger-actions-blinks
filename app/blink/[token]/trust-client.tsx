@@ -49,7 +49,7 @@ function encodeBase64(bytes: Uint8Array) {
 
 export function BlinkTrustClient({ token }: { token: string }) {
   const client = useAppClient();
-  const { cluster, setCluster } = useCluster();
+  const { cluster, setCluster, clearCluster } = useCluster();
   const wallets = useWallets(client);
   const connected = useConnectedWallet(client);
   const { dispatchAsync: connect, isRunning: connecting } = useConnect(client);
@@ -85,7 +85,8 @@ export function BlinkTrustClient({ token }: { token: string }) {
 
   useEffect(() => {
     if (dataCluster && dataCluster !== cluster) setCluster(dataCluster);
-  }, [dataCluster, cluster, setCluster]);
+    return () => { clearCluster(); };
+  }, [dataCluster, cluster, setCluster, clearCluster]);
 
   useEffect(() => {
     if (!data?.disabled) return;

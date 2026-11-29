@@ -35,7 +35,7 @@ function shortAddress(value: string) {
 
 export function WalletLinkClient({ token }: { token: string }) {
   const client = useAppClient();
-  const { cluster, setCluster } = useCluster();
+  const { cluster, setCluster, clearCluster } = useCluster();
   const wallets = useWallets(client);
   const connected = useConnectedWallet(client);
   const { dispatchAsync: connect, isRunning: connecting } = useConnect(client);
@@ -76,8 +76,9 @@ export function WalletLinkClient({ token }: { token: string }) {
     return () => {
       active = false;
       window.clearTimeout(timer);
+      clearCluster();
     };
-  }, [loadSession, cluster, setCluster]);
+  }, [loadSession, cluster, setCluster, clearCluster]);
 
   const sessionStatus = session?.status;
   const sessionExpiresAt = session?.expiresAt;
