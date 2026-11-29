@@ -358,10 +358,10 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
     return () => { active = false; window.clearTimeout(timer); };
   }, [client, catalogReady, mint, customers, sales, services, concesionario]);
 
-  const prepareRedemptionTransaction = useCallback(async (token: string, idCanjeValue: string, serviceId: number) => {
+  const prepareRedemptionTransaction = useCallback(async (token: string, idCanjeValue: string, serviceId: number, saleAddress: string, motoAddress: string) => {
     const serviceForCanje = services.find((item) => item.id === serviceId);
     if (!connectedSigner || !connectedAccountAddress || !selectedCustomerRecord ||
-        !selectedSaleRecord || !serviceForCanje || !wallet || !mint) {
+        !selectedSaleRecord || selectedSaleRecord.address !== saleAddress || selectedSaleRecord.data.moto !== motoAddress || !serviceForCanje || !wallet || !mint) {
       throw new Error("No están disponibles los datos necesarios para preparar el canje.");
     }
     const km = parseMileage(mileage);
@@ -430,14 +430,14 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
       void fetch(`/api/service-redemption/${session.token}`, { cache: "no-store", headers: { "x-owner-verification": session.ownerToken } })
         .then(async (response) => {
           if (!response.ok) throw new Error("La solicitud Blink expiró.");
-          return response.json() as Promise<{ status: string; signedTransaction: string | null; idCanje: string; lastValidBlockHeight: string; servicioId: number }>;
+          return response.json() as Promise<{ status: string; signedTransaction: string | null; idCanje: string; lastValidBlockHeight: string; servicioId: number; venta: string; moto: string }>;
         })
         .then((data) => {
           setSession((current) => current ? { ...current, status: data.status } : current);
           if (data.status === "ready_to_prepare" && !preparingRef.current) {
             setSelectedService(String(data.servicioId));
             preparingRef.current = true;
-            void prepareRedemptionTransaction(session.token, session.idCanje, data.servicioId).catch(async (error) => {
+            void prepareRedemptionTransaction(session.token, session.idCanje, data.servicioId, data.venta, data.moto).catch(async (error) => {
               const message = error instanceof Error ? error.message : "No se pudo preparar el enlace Blink.";
               setSessionError(message); toast.error(message);
               await fetch(`/api/service-redemption/${session.token}`, { method: "DELETE", cache: "no-store", headers: { "x-owner-verification": session.ownerToken } }).catch(() => undefined);
@@ -529,6 +529,7 @@ export function ServiceRedemptionManagement({ concesionario, nombreConcesionario
         method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
         body: JSON.stringify({
           owner: connectedAccountAddress, concesionario, cliente: selectedCustomer,
+          venta: selectedSaleRecord.address, moto: selectedSaleRecord.data.moto,
           clienteNombre: selectedCustomerRecord.data.nombreCliente,
           clienteCedula: String(selectedCustomerRecord.data.cedulaCliente),
           walletAddress: wallet, mint, servicioId: selectedServiceRecord.id,
