@@ -110,6 +110,7 @@ export function BlinkTrustClient({ token }: { token: string }) {
 
     verificationRef.current = connectedAddress;
     let active = true;
+    setAccessToken(null);
     setVerifying(true);
     setError(null);
     setTrust(null);
